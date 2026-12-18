@@ -1,0 +1,21 @@
+{
+  "name": "example-react-quality",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "check": "node quality/run.mjs check",
+    "policy:test": "node quality/test.mjs",
+    "review": "node quality/run.mjs review"
+  },
+  "dependencies": {
+    "@tanstack/react-query": "5.108.8",
+    "react": "19.3.1",
+    "react-dom": "19.3.1"
+  },
+  "devDependencies": {
+    "@types/react": "19.3.4",
+    "@types/react-dom": "19.3.0",
+    "typescript": "5.9.3"
+  }
+}

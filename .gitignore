@@ -1,0 +1,10 @@
+node_modules/
+coverage/
+dist/
+.next/
+graphify-out/
+*.tsbuildinfo
+playwright/.auth/
+playwright-report/
+test-results/
+.react-quality-test-*/

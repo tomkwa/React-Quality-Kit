@@ -1,0 +1,36 @@
+name: React quality
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: react-quality-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  quality:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            quality/package-lock.json
+      - name: Install application
+        run: npm ci --include=dev
+      - name: Install pinned checks
+        run: npm ci --prefix quality --include=dev --ignore-scripts
+      - name: Policy regression tests
+        run: node quality/test.mjs
+      - name: Check application
+        run: node quality/run.mjs check
+      - name: Project tests if configured
+        run: npm run test:ci --if-present

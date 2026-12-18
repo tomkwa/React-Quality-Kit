@@ -1,0 +1,68 @@
+// No downloads, shell interpolation or automatic fixes. Run from the application root.
+import { spawnSync } from 'node:child_process'
+import { existsSync, readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
+import { fileURLToPath } from 'node:url'
+
+const directory = fileURLToPath(new URL('.', import.meta.url))
+const checks = {
+  lint: ['eslint', 'eslint', '--config', 'quality/eslint.config.mjs', 'src'],
+  types: ['typescript', 'tsc', '--project', 'quality/tsconfig.json', '--pretty', 'false'],
+  a11y: ['oxlint', 'oxlint', '--config', 'quality/oxlint.json', '--disable-nested-config', 'src'],
+  arch: [
+    'dependency-cruiser',
+    'depcruise',
+    '--config',
+    'quality/dependency-cruiser.cjs',
+    '--output-type',
+    'err',
+    'src',
+  ],
+  dead: [
+    'knip',
+    'knip',
+    '--config',
+    'quality/knip.json',
+    '--no-progress',
+    '--no-config-hints',
+    '--include',
+    'files,exports,types',
+  ],
+  deps: [
+    'knip',
+    'knip',
+    '--config',
+    'quality/knip.json',
+    '--no-progress',
+    '--no-config-hints',
+    '--dependencies',
+  ],
+}
+const command = process.argv[2] ?? 'check'
+const gates = ['lint', 'types', 'a11y', 'arch', 'dead']
+const selection =
+  { check: gates, review: ['lint', 'a11y', 'deps'], strict: [...gates, 'deps'] }[command] ??
+  (Object.hasOwn(checks, command) ? [command] : null)
+if (!Array.isArray(selection)) {
+  console.error('Use node quality/run.mjs check|strict|review|lint|types|a11y|arch|dead|deps')
+  process.exit(2)
+}
+for (const path of ['src', 'tsconfig.json', 'package.json', 'quality/node_modules']) {
+  if (!existsSync(path)) {
+    console.error('Missing ' + path + '. Run from app root after npm ci --prefix quality --include=dev.')
+    process.exit(2)
+  }
+}
+const failed = []
+for (const name of selection) {
+  const [pkg, bin, ...args] = checks[name]
+  const home = resolve(directory, 'node_modules', pkg)
+  const entry = JSON.parse(readFileSync(resolve(home, 'package.json'), 'utf8')).bin[bin]
+  if (command === 'strict' && ['lint', 'a11y'].includes(name)) args.push('--max-warnings', '0')
+  console.log('\n▶ ' + name)
+  const result = spawnSync(process.execPath, [resolve(home, entry), ...args], { stdio: 'inherit' })
+  if (result.error) console.error(result.error)
+  if (result.status !== 0) failed.push(name)
+}
+console.log(failed.length ? '\nFAILED ' + failed.join(', ') : '\nOK ' + selection.join(', '))
+if (failed.length) process.exitCode = 1

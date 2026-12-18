@@ -1,0 +1,47 @@
+# React engineering rules
+
+Applies to this application's React and TypeScript source under `src/`. Follow the existing router, UI kit, package manager, API layer and tests. The quality tools have their own npm lockfile. Do not introduce a library just because this document mentions it.
+
+## Before editing
+
+1. Read the closest instructions, package scripts, TS configuration and relevant tests. Find an analogous feature. Reuse its stable interfaces.
+2. Identify the owner of each changed value, the event that changes it, the identity of the edited record and its reset boundary. For shared code, inspect callers, imports and cache consumers. For a broad refactor, see `docs/graphify.md`. A stale graph or a missing edge is never proof a symbol is unused.
+3. Pick a failing user scenario or a concrete acceptance test. Limit the diff to that behavior. Preserve unrelated work and public interfaces unless the task calls for a migration.
+
+## Effects and state
+
+- Keep rendering pure and deterministic. No I/O, mutations, state writes, analytics, random keys or timers during render, including inside memo factories. Never mutate props, state, query results or input parameters. Treat refs as imperative storage outside the rendered data flow.
+- Raw `useEffect`, `useLayoutEffect` and `useInsertionEffect` belong exclusively in `src/integrations/`. Export a purpose-specific API. Do not re-export React effects, hide them in custom hooks elsewhere, use dynamic React imports, or replace them with microtasks, timers or store subscriptions.
+- For each effect put a line directly above the call, e.g. `// @sync Product socket. Close it on product change or unmount.` Name the external resource and cleanup or explain why cleanup is unnecessary. Use complete dependencies, release the exact resource acquired, cancel obsolete work and tolerate setup → cleanup → setup. Layout effects require pre-paint measurements. Reserve insertion effects for CSS library infrastructure.
+- Compute derived values in render or pure domain functions. Keep the smallest independent state close to its owner. Select by ID, derive the current object. Use event handlers for commands and mutations. Do not trigger a save by observing a boolean.
+- Keep remote state in the existing query cache or framework, shareable filters and pagination in the URL, drafts in the form, transient UI locally. Document the lifetime of intentional snapshots. Preserve unsaved edits on background refresh. Reset at a deliberate identity change after handling dirty drafts.
+- Use discriminated unions for mutually exclusive modes. Reuse mutation status. Prefer a reducer for transitions that must preserve invariants. Narrow global subscriptions with selectors. Avoid a single high-frequency context value for an entire screen.
+
+## Code and dependency direction
+
+- Routes compose features. Shared components, hooks, integrations, stores and queries must not import features or routes. Queries, integrations and stores must not import UI or shared UI hooks. Keep domain code independent of other app layers, React, Next, query clients, stores, browser APIs and I/O. No import cycles. See `quality/dependency-cruiser.cjs`.
+- Use stable record keys across insertion, deletion and sorting. Create temporary IDs once at item creation. Define component types at module scope. Avoid new abstraction layers without a concrete use case.
+- Default to server components in Next App Router. Place client boundaries near interactive leaves. Keep secrets server-side. Check authorization and organization membership on the server for every scoped operation.
+- Use strict TypeScript. Parse external values from `unknown`, narrow errors, handle nullability and missing indices. No explicit `any`, double casts through unknown, non-null assertions, ignored promises or suppression comments. Await promises or handle rejection explicitly. Do not use `void` to hide failure.
+- Use native interactive elements, accessible names, form labels and keyboard support. Handle focus on opening and closing dialogs. Cover empty, loading, error, retry and pending states. Do not inject raw HTML.
+
+## Data and performance
+
+- Include every response-changing input in the query key, including tenant, resource ID, filters, market and page when relevant. Never put secrets in keys. Do not display another tenant's previous data during transitions. Scope SSR clients per request and clear session-specific state on logout.
+- Parallelize independent requests. Forward abort signals. Guard against stale responses and double submission. Target invalidation by the mutation's original scope. For optimistic writes, cancel conflicting reads and implement rollback, reconciliation and concurrent-edit handling.
+- Measure before optimizing. Prefer simple expressions. Document justified manual `memo`, `useMemo` or `useCallback` immediately above the call with `// @perf <measured cost or reference identity contract>`. Ensure behavior is correct without the cache.
+- Review warnings for 6+ state hooks, 3+ boolean initializers, more than 8 JSX attributes, functions over 200 lines, files over 400 lines, complexity over 10 or depth over 3. Split by responsibility. Avoid mechanical wrappers to satisfy counts. Explain new dependencies and changes to client boundaries.
+
+## Verification and delivery
+
+1. Add or update tests of observable behavior. For fixes, reproduce the bug first when possible. For an editor cover sorting with active inputs, switching records and tenants, failed saves, late responses and repeated clicks as applicable. Include keyboard and focus checks for changed interactive UI.
+2. Run `node quality/run.mjs check` from the application root, then the application's relevant tests and build. For changes to policy or tooling also run `node quality/test.mjs` and `node quality/run.mjs strict`. Read `docs/kontrole.md` for setup. Do not change tool versions, thresholds, ignore lists, fixtures or CI to get a feature through checks.
+3. Review the final diff. Fix new diagnostics. Explain unresolved warnings with evidence. For an existing failure, compare the same command against the baseline. Never claim an unrun test passed.
+4. Report changed behavior, checks actually run, remaining risks and any migration steps. Avoid unrelated package or formatting churn. Never upload private code, traces, graphs or credentials to external services without authorization.
+
+## Reference guides
+
+- `docs/wzorce.md` — React patterns, counterexamples and regression scenarios.
+- `docs/kontrole.md` — automatic checks, enforcement levels, architecture and CI.
+- `docs/narzedzia.md` — React Doctor, React Scan, Testing Library, Playwright, axe and Vercel.
+- `docs/graphify.md` — optional local code graph and impact analysis.

@@ -1,0 +1,276 @@
+// Self-contained regression corpus. Never modify application sources.
+import { mkdtempSync, writeFileSync, mkdirSync, rmSync, copyFileSync, readFileSync } from 'node:fs'
+import { join, dirname } from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { spawnSync } from 'node:child_process'
+import { ESLint } from 'eslint'
+
+const base = process.cwd()
+const home = dirname(fileURLToPath(import.meta.url))
+const temp = mkdtempSync(join(base, '.react-quality-test-'))
+let pass = 0,
+  fail = 0
+function verify(label, valid, detail) {
+  if (valid) {
+    pass++
+    console.log('PASS', label)
+  } else {
+    fail++
+    console.error('FAIL', label, detail)
+  }
+}
+function write(file, data) {
+  mkdirSync(dirname(join(temp, file)), { recursive: true })
+  writeFileSync(join(temp, file), data)
+}
+function run(pkg, bin, args) {
+  const cwd = join(home, 'node_modules', pkg)
+  const exe = JSON.parse(readFileSync(join(cwd, 'package.json'), 'utf8')).bin[bin]
+  const result = spawnSync(process.execPath, [join(cwd, exe), ...args], {
+    encoding: 'utf8',
+    env: { ...process.env, NO_COLOR: '1', FORCE_COLOR: '0' },
+  })
+  return [result.status, result.stdout + result.stderr]
+}
+
+const boundary = 'project/effect-boundary'
+const cases = [
+  ['named import', boundary, "import {useEffect} from 'react'; export const ref = useEffect"],
+  ['alias', boundary, "import {useEffect as sync} from 'react'; export function useBad(){sync(()=>{},[])}"],
+  [
+    'layout',
+    boundary,
+    "import {useLayoutEffect} from 'react'; export function useBad(){useLayoutEffect(()=>{},[])}",
+  ],
+  [
+    'insertion',
+    boundary,
+    "import {useInsertionEffect} from 'react'; export function useBad(){useInsertionEffect(()=>{},[])}",
+  ],
+  ['namespace', boundary, "import * as R from 'react'; export function useBad(){R.useEffect(()=>{},[])}"],
+  ['computed', boundary, "import R from 'react'; export function useBad(){R['useEffect'](()=>{},[])}"],
+  [
+    'destructured',
+    boundary,
+    "import R from 'react'; const {useEffect: sync}=R; export function useBad(){sync(()=>{},[])}",
+  ],
+  ['re-export', boundary, "export {useEffect as sync} from 'react'"],
+  ['star export', boundary, "export * from 'react'"],
+  ['require', boundary, "const R=require('react'); R.useEffect(()=>{},[])", 'features/require.cjs'],
+  ['dynamic import', boundary, "export const load=()=>import('react')"],
+  [
+    'integration needs note',
+    boundary,
+    "import {useEffect} from 'react'; export function useBad(){useEffect(()=>{},[])}",
+    'integrations/reason.ts',
+  ],
+  ['integration forwarding', boundary, "export {useEffect} from 'react'", 'integrations/export.ts'],
+  [
+    'integration dependencies',
+    'react-hooks/exhaustive-deps',
+    `import {useEffect} from 'react'
+    export function useBad(t:string) {
+      // @sync Browser title set on update
+      useEffect(()=>{document.title=t},[])
+    }`,
+    'integrations/deps.ts',
+  ],
+  [
+    'cleanup interval',
+    '@eslint-react/web-api/no-leaked-interval',
+    `import {useEffect} from 'react'
+    export function useBad() {
+      // @sync External clock updates the console
+      useEffect(()=>{setInterval(()=>console.log('tick'),1000)},[])
+    }`,
+    'integrations/leak.ts',
+  ],
+  [
+    'conditional hook',
+    'react-hooks/rules-of-hooks',
+    "import {useState} from 'react'; export function View({show}:{show:boolean}){if(show) useState(0);return null}",
+  ],
+  [
+    'nested component',
+    '@eslint-react/no-nested-component-definitions',
+    'export function View(){ function Inner(){return <i/>} return <Inner/>}',
+  ],
+  [
+    'missing key',
+    '@eslint-react/no-missing-key',
+    'export function View(){return [1,2].map(n=><li>{n}</li>)}',
+  ],
+  [
+    'index key',
+    '@eslint-react/no-array-index-key',
+    'export function View(){return [1,2].map((n,i)=><li key={i}>{n}</li>)}',
+  ],
+  ['random key', 'project/stable-key', 'export function View(){return <i key={Math.random()}/> }'],
+  [
+    'memo review',
+    'project/review',
+    "import {useMemo} from 'react'; export function useCalc(){return useMemo(()=>1,[])}",
+    null,
+    1,
+  ],
+  [
+    'whole store',
+    'project/review',
+    'declare function useProductStore():number; export function useX(){return useProductStore()}',
+    null,
+    1,
+  ],
+  [
+    'boolean review',
+    'project/review',
+    "import {useState} from 'react'; export function useFlags(){useState(true);useState(true);useState(false)}",
+    null,
+    1,
+  ],
+  ['any', '@typescript-eslint/no-explicit-any', 'export type X=any'],
+  ['double assertion', 'no-restricted-syntax', 'export const x=1 as unknown as string'],
+  ['non-null', '@typescript-eslint/no-non-null-assertion', 'export function force(x?:number){return x!}'],
+  ['promise', '@typescript-eslint/no-floating-promises', 'export function lost(){Promise.resolve(2)}'],
+  ['mutating params', 'no-param-reassign', 'export function bad(row:{id:number}){row.id=2}'],
+  ['suppression', 'project/no-suppression', '// eslint-disable-next-line\nexport const x=1'],
+  ['type bypass', 'project/no-suppression', '// @ts-ignore\nexport const x=1'],
+  [
+    'query key',
+    '@tanstack/query/exhaustive-deps',
+    `import {useQuery} from '@tanstack/react-query'
+    export function useRows(tenantId:string){return useQuery({queryKey:['rows'],queryFn:()=>fetch('/api/'+tenantId)})}`,
+  ],
+  ['strict types sample', '@typescript-eslint/no-unsafe-assignment', "export const x=JSON.parse('1')"],
+  [
+    'valid local state',
+    null,
+    `import {useState} from 'react'
+    export function View(){const [n,setN]=useState(0);return <button onClick={()=>setN(x=>x+1)}>{n}</button>}`,
+  ],
+  [
+    'valid integration',
+    null,
+    `import {useEffect} from 'react'
+    export function useTitle(t:string) {
+      // @sync Browser title restored on cleanup
+      useEffect(()=>{const old=document.title;document.title=t;return ()=>{document.title=old}},[t])
+    }`,
+    'integrations/good.ts',
+  ],
+  ['unrelated property', null, 'export const api={useEffect: 42}; export const id=api.useEffect'],
+  ['valid stable key', null, "export function View(){return ['a','b'].map(id=><li key={id}>{id}</li>)}"],
+  [
+    'client page',
+    'project/review',
+    "'use client'; export default function Page(){return <main/>}",
+    'app/page.tsx',
+    1,
+  ],
+  [
+    'Next async client',
+    '@next/next/no-async-client-component',
+    "'use client'; export default async function View(){return <main/>}",
+    'app/View.tsx',
+    1,
+  ],
+  [
+    'state in render',
+    'react-hooks/set-state-in-render',
+    "import {useState} from 'react';export function Bad(){const [n,setN]=useState(0);setN(2);return <b>{n}</b>}",
+  ],
+  [
+    'integration set state',
+    'react-hooks/set-state-in-effect',
+    `import {useEffect,useState} from 'react'
+    export function useBad(n:number) {
+      const [x,setX]=useState(0)
+      // @sync Intentionally wrong effect here
+      useEffect(()=>{setX(n)},[n])
+      return x
+    }`,
+    'integrations/set.ts',
+  ],
+  [
+    'valid explicit selector',
+    null,
+    'declare function useProductStore(f:(s:{id:number})=>number): number;export function useX(){return useProductStore(s=>s.id)}',
+  ],
+  [
+    'valid query',
+    null,
+    `import {useQuery} from '@tanstack/react-query'
+    export function useRows(tenantId:string){return useQuery({queryKey:['rows',tenantId],queryFn:()=>fetch('/api/'+tenantId)})}`,
+  ],
+  ['plain JS', null, 'export const sum = (a,b) => a+b', 'features/sum.js'],
+]
+try {
+  process.chdir(temp)
+  write(
+    'tsconfig.json',
+    JSON.stringify({
+      compilerOptions: {
+        strict: true,
+        jsx: 'react-jsx',
+        module: 'ESNext',
+        moduleResolution: 'Bundler',
+        target: 'ES2022',
+        allowJs: true,
+        skipLibCheck: true,
+        paths: { '@/*': ['./src/*'] },
+      },
+      include: ['src'],
+    }),
+  )
+  write('package.json', JSON.stringify({ name: 'fixture', private: true, dependencies: { next: '16.5.3' } }))
+  write(
+    'src/query-stub.d.ts',
+    "declare module '@tanstack/react-query' {export function useQuery(opts:{queryKey:unknown[],queryFn:()=>Promise<Response>}):unknown}",
+  )
+  const files = cases.map(([, , code, path], i) => {
+    const file = 'src/' + (path ?? 'features/case' + i + '.tsx')
+    write(file, code)
+    return file
+  })
+  const lint = new ESLint({ cwd: temp, overrideConfigFile: join(home, 'eslint.config.mjs') })
+  for (const [i, [label, id, , , severity = 2]] of cases.entries()) {
+    const [result] = await lint.lintFiles([files[i]])
+    const messages = result?.messages ?? []
+    verify(
+      label,
+      result &&
+        !result.fatalErrorCount &&
+        (id ? messages.some((m) => m.ruleId === id && m.severity === severity) : messages.length === 0),
+      messages,
+    )
+  }
+  rmSync('src', { recursive: true })
+  write('src/main.ts', "import './domain/x'; export const a=1")
+  write('src/domain/x.ts', "import '@/components/y'; export const x=1")
+  write('src/components/y.ts', "import '../domain/x'; export const y=1")
+  write('src/components/orphan.tsx', 'export const orphan = <div onClick={()=>{}}>OK</div>')
+  mkdirSync('quality')
+  for (const f of ['dependency-cruiser.cjs', 'oxlint.json', 'knip.json', 'tsconfig.json'])
+    copyFileSync(join(home, f), join('quality', f))
+  const [arch, out] = run('dependency-cruiser', 'depcruise', [
+    '--config',
+    'quality/dependency-cruiser.cjs',
+    'src',
+  ])
+  for (const name of ['no-cycles', 'domain-is-independent']) verify(name, arch > 0 && out.includes(name), out)
+  const [a11y, oa] = run('oxlint', 'oxlint', ['--config', 'quality/oxlint.json', '--no-ignore', 'src'])
+  verify(
+    'clickable div',
+    a11y === 1 && /click-events-have-key-events|no-static-element-interactions/.test(oa),
+    oa,
+  )
+  const [dead, od] = run('knip', 'knip', ['--config', 'quality/knip.json', '--include', 'files'])
+  verify('unused file', dead === 1 && od.includes('orphan.tsx'), od)
+  write('src/typecheck.ts', 'export const invalid:number = [1][5]')
+  const [types, ot] = run('typescript', 'tsc', ['-p', 'quality/tsconfig.json'])
+  verify('unchecked indexed access', types !== 0 && ot.includes('typecheck.ts') && ot.includes('TS2322'), ot)
+} finally {
+  process.chdir(base)
+  rmSync(temp, { recursive: true, force: true })
+}
+console.log({ pass, fail })
+if (fail) process.exitCode = 1

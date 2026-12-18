@@ -1,0 +1,5 @@
+{
+  "entry": ["src/{index,main}.{js,jsx,ts,tsx}", "src/**/*.{spec,test}.{js,jsx,ts,tsx}"],
+  "project": ["src/**/*.{js,jsx,ts,tsx,mjs,cjs,mts,cts}", "!**/graphify-out/**"],
+  "ignore": ["quality/**", "**/graphify-out/**"]
+}
