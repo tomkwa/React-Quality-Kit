@@ -1,5 +1,3 @@
-// Standalone ESLint 10 flat config. Run from the application's root.
-// npm ci --prefix quality && node quality/run.mjs lint
 import { defineConfig, globalIgnores } from 'eslint/config'
 import js from '@eslint/js'
 import ts from 'typescript-eslint'
@@ -15,20 +13,32 @@ const manifest = JSON.parse(readFileSync('package.json', 'utf8'))
 const isNext = Boolean(manifest.dependencies?.next || manifest.devDependencies?.next)
 const files = ['src/**/*.{js,jsx,ts,tsx,mts,cts,mjs,cjs}']
 const effects = new Set(['useEffect', 'useLayoutEffect', 'useInsertionEffect'])
-const memo = new Set(['useMemo', 'useCallback', 'memo'])
+const hook = /^use[A-Z]/u
+const referenceDirective =
+  /^\/\s*<reference\s+(?:(?:types|path|lib|preserve|resolution-mode)=(?:"[^"]*"|'[^']*')\s*)+\/>\s*$/u
 const prop = (n) => (!n?.computed ? n?.property?.name : n.property?.value)
 const key = (n) => n?.name ?? n?.value
 const rule = (create, type = 'problem') => ({ meta: { type, schema: [] }, create })
 const report = (context, node, message) => context.report({ node, message })
 const projectPath = (ctx) => relative(ctx.cwd, ctx.filename).replaceAll('\\', '/')
+const text = (n) =>
+  n?.type === 'TemplateLiteral' && !n.expressions.length ? n.quasis[0].value.cooked : n?.value
+const isReactSource = (path) => path === 'react' || /(?:^|\/)node_modules\/react(?:\/|$)/u.test(path)
+const prefixed = (n) =>
+  n?.type === 'TemplateLiteral' && /^[^/]*\/(?!.*node_modules)/u.test(n.quasis[0].value.cooked)
+const called = (n) => n.parent.type === 'CallExpression' && n.parent.callee === n
+const used = (n) => called(n) || n.parent.type === 'TSTypeQuery'
+const qualifies = (n) =>
+  (n.parent.type === 'MemberExpression' && n.parent.object === n) ||
+  n.parent.type === 'TSQualifiedName' ||
+  n.parent.type === 'TSTypeQuery' ||
+  n.parent.type === 'JSXMemberExpression'
 
-// Named aliases, namespaces, direct destructuring and common forwarding patterns.
-// Do not use a blanket ban on properties named "useEffect" on unrelated objects.
 function reactNames(ctx) {
   const namespaces = new Set(['React'])
   const names = new Map()
   for (const n of ctx.sourceCode.ast.body) {
-    if (n.type !== 'ImportDeclaration' || n.source.value !== 'react') continue
+    if (n.type !== 'ImportDeclaration' || !isReactSource(n.source.value)) continue
     for (const s of n.specifiers) {
       if (s.type === 'ImportSpecifier' && key(s.imported) !== 'default') {
         names.set(s.local.name, key(s.imported))
@@ -42,104 +52,101 @@ function reactNames(ctx) {
       : n?.type === 'MemberExpression' && isReact(n.object)
         ? prop(n)
         : undefined
-  return { names, namespaces, resolve, isReact }
-}
-function note(ctx, node, tag) {
-  const line = node.loc.start.line
-  return ctx.sourceCode
-    .getAllComments()
-    .some(
-      (c) =>
-        c.loc.end.line === line - 1 &&
-        c.value.trim().startsWith(tag + ' ') &&
-        c.value.trim().slice(tag.length).trim().length >= 12,
-    )
+  return { resolve, isReact }
 }
 
 const local = {
   rules: {
     'effect-boundary': rule((ctx) => {
       const allowed = projectPath(ctx).startsWith('src/integrations/')
-      const { names, namespaces, resolve, isReact } = reactNames(ctx)
+      const { resolve, isReact } = reactNames(ctx)
       const reject = (n) =>
         report(
           ctx,
           n,
-          'Raw effects belong in src/integrations/ only. Export a domain-specific hook instead of forwarding React APIs.',
+          'Raw effects belong in src/integrations/ only, called directly as useEffect(...) or React.useEffect(...). Export a domain-specific hook instead of forwarding React APIs.',
         )
+      const rename = (n) =>
+        report(
+          ctx,
+          n,
+          'Call React hooks directly under their own names, with the namespace imported as React. Renamed or forwarded hooks escape the hook rules.',
+        )
+      const dynamic = (n) =>
+        report(
+          ctx,
+          n,
+          'Load modules by a static path or a template with a path prefix, and call require directly. Computed loading can smuggle React in.',
+        )
+      const load = (n, source) => {
+        const path = text(source)
+        if (typeof path !== 'string') return prefixed(source) || dynamic(n)
+        if (isReactSource(path)) reject(n)
+      }
+      const references = (s) =>
+        ctx.sourceCode.getDeclaredVariables(s).flatMap((v) => v.references.map((r) => r.identifier))
       return {
         ImportDeclaration(n) {
-          if (allowed || n.source.value !== 'react') return
-          for (const s of n.specifiers) if (effects.has(key(s.imported))) reject(s)
+          if (!isReactSource(n.source.value)) return
+          for (const s of n.specifiers) {
+            const name = s.type === 'ImportSpecifier' ? key(s.imported) : 'default'
+            if (name === 'default') {
+              if (s.local.name !== 'React') rename(s)
+              for (const id of references(s)) if (!qualifies(id)) reject(id)
+            } else if (hook.test(name)) {
+              if (s.local.name !== name) rename(s)
+              for (const id of references(s)) if (!used(id)) rename(id)
+            }
+            if (effects.has(name) && !allowed) reject(s)
+          }
+        },
+        TSImportEqualsDeclaration(n) {
+          if (isReactSource(n.moduleReference.expression?.value)) reject(n)
         },
         ExportAllDeclaration(n) {
-          if (n.source.value === 'react') reject(n)
+          if (isReactSource(n.source.value)) reject(n)
         },
         ExportNamedDeclaration(n) {
-          for (const s of n.specifiers) {
+          if (!isReactSource(n.source?.value)) return
+          for (const s of n.specifiers)
             if (
-              n.source?.value === 'react' &&
-              (effects.has(key(s.local)) ||
-                key(s.local) === 'default' ||
-                s.type === 'ExportNamespaceSpecifier')
+              hook.test(key(s.local)) ||
+              key(s.local) === 'default' ||
+              s.type === 'ExportNamespaceSpecifier'
             )
               reject(s)
-            if (!n.source && (effects.has(resolve(s.local)) || isReact(s.local))) reject(s)
-          }
-        },
-        ExportDefaultDeclaration(n) {
-          if (effects.has(resolve(n.declaration)) || isReact(n.declaration)) reject(n)
         },
         ImportExpression(n) {
-          if (n.source.value === 'react') reject(n)
-        },
-        VariableDeclarator(n) {
-          if (isReact(n.init)) {
-            if (n.id.type === 'Identifier') namespaces.add(n.id.name)
-            if (n.id.type === 'ObjectPattern')
-              for (const p of n.id.properties) {
-                if (p.type === 'RestElement') {
-                  namespaces.add(p.argument.name)
-                  continue
-                }
-                if (effects.has(key(p.key))) {
-                  if (!allowed) reject(p)
-                  if (p.value.type === 'Identifier') names.set(p.value.name, key(p.key))
-                }
-              }
-          }
-          // Keep integration calls explicit so forwarding an effect isn't a loophole.
-          if (effects.has(resolve(n.init))) reject(n)
+          load(n, n.source)
         },
         MemberExpression(n) {
           if (!isReact(n.object)) return
-          if (n.computed && typeof prop(n) !== 'string') reject(n)
-          else if (!allowed && effects.has(prop(n))) reject(n)
+          const name = prop(n)
+          if (name === 'default' || typeof name !== 'string') reject(n)
+          else if (hook.test(name) && (n.computed || !called(n))) rename(n)
+          else if (effects.has(name) && !allowed) reject(n)
         },
         CallExpression(n) {
-          if (n.callee.name === 'require' && n.arguments[0]?.value === 'react') reject(n)
-          const name = resolve(n.callee)
-          if (!effects.has(name)) return
-          if (!allowed) reject(n)
-          else if (!note(ctx, n, '@sync'))
-            report(
-              ctx,
-              n,
-              'Immediately above this call write // @sync <external resource and cleanup strategy> (12+ characters).',
-            )
+          if (n.callee.name === 'require' || prop(n.callee) === 'require') load(n, n.arguments[0])
+          if (!allowed && n.callee.type === 'Identifier' && effects.has(resolve(n.callee))) reject(n)
+        },
+        'Program:exit'() {
+          const scope = ctx.sourceCode.scopeManager.globalScope
+          for (const r of [...scope.through, ...(scope.set.get('require')?.references ?? [])])
+            if (r.identifier.name === 'require' && !called(r.identifier)) dynamic(r.identifier)
         },
       }
     }),
-    'no-suppression': rule((ctx) => ({
+    'no-comments': rule((ctx) => ({
       Program() {
+        const declaration = /\.d\.[cm]?ts$/u.test(ctx.filename)
         for (const c of ctx.sourceCode.getAllComments()) {
-          if (
-            /(?:^|\n)\s*\*?\s*(?:(?:eslint|oxlint)(?:\b|-)|@ts-(?:ignore|nocheck|expect-error)\b)/u.test(
-              c.value,
-            )
-          ) {
-            report(ctx, c, 'Do not silence lint or TypeScript. Fix the issue or review the central policy.')
-          }
+          if (declaration && c.type === 'Line' && referenceDirective.test(c.value)) continue
+          report(
+            ctx,
+            c,
+            'No comments in source. Put intent in names, types and tests, and rationale in the pull request.',
+          )
         }
       },
     })),
@@ -162,12 +169,6 @@ const local = {
       return {
         CallExpression(n) {
           const name = resolve(n.callee)
-          if (memo.has(name) && !note(ctx, n, '@perf'))
-            report(
-              ctx,
-              n,
-              'Review manual memoization. Document the measurement or identity contract with // @perf ...',
-            )
           if (/^use[A-Z]\w*Store$/u.test(name ?? '') && !n.arguments.length)
             report(ctx, n, 'Review subscription to a whole store. Prefer a narrow selector.')
           if (name !== 'useState') return
@@ -206,10 +207,6 @@ const reactPreset = react.configs['recommended-typescript']
 export default defineConfig([
   globalIgnores([
     '**/node_modules/**',
-    '**/dist/**',
-    '**/build/**',
-    '**/.next/**',
-    '**/coverage/**',
     '**/graphify-out/**',
     'quality/**',
   ]),
@@ -236,8 +233,8 @@ export default defineConfig([
       '@eslint-react/no-direct-mutation-state': 'error',
       '@eslint-react/no-unstable-context-value': 'warn',
       '@eslint-react/no-unstable-default-props': 'warn',
-      '@eslint-react/no-unnecessary-use-memo': 'warn',
-      '@eslint-react/no-unnecessary-use-callback': 'warn',
+      '@eslint-react/no-unnecessary-use-memo': 'error',
+      '@eslint-react/no-unnecessary-use-callback': 'error',
       '@eslint-react/dom/no-dangerously-set-innerhtml': 'error',
       '@eslint-react/dom/no-script-url': 'error',
       '@eslint-react/dom/no-void-elements-with-children': 'error',
@@ -246,7 +243,7 @@ export default defineConfig([
       '@eslint-react/web-api/no-leaked-resize-observer': 'error',
       '@eslint-react/web-api/no-leaked-timeout': 'warn',
       'project/effect-boundary': 'error',
-      'project/no-suppression': 'error',
+      'project/no-comments': 'error',
       'project/stable-key': 'error',
       'project/review': 'warn',
       'no-param-reassign': ['error', { props: true }],
@@ -277,15 +274,9 @@ export default defineConfig([
       '@typescript-eslint/no-floating-promises': ['error', { ignoreVoid: false }],
       '@typescript-eslint/no-misused-promises': 'error',
       '@typescript-eslint/no-unnecessary-type-assertion': 'error',
+      '@typescript-eslint/no-unsafe-type-assertion': 'error',
       '@typescript-eslint/switch-exhaustiveness-check': 'error',
       '@typescript-eslint/consistent-type-imports': 'warn',
-      'no-restricted-syntax': [
-        'error',
-        {
-          selector: 'TSAsExpression > TSAsExpression.expression[typeAnnotation.type="TSUnknownKeyword"]',
-          message: 'Avoid double assertions via unknown. Validate or narrow the value.',
-        },
-      ],
     },
   },
   ...(isNext

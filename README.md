@@ -15,7 +15,7 @@ node quality/test.mjs
 node quality/run.mjs strict
 ```
 
-Oczekiwany wynik to 48 zaliczonych prób i `OK lint, types, a11y, arch, dead, deps`. Katalogi `src/` i `public/` są przykładowym wejściem dla kontroli statycznych. Pakiet nie wymaga serwera deweloperskiego. Testy reguł tworzą i usuwają własny katalog tymczasowy.
+Oczekiwany wynik to 81 zaliczonych prób i `OK lint, types, a11y, arch, dead, deps`. Katalogi `src/` i `public/` są przykładowym wejściem dla kontroli statycznych. Pakiet nie wymaga serwera deweloperskiego. Testy reguł tworzą i usuwają własny katalog tymczasowy.
 
 ## 2. Dodaj do swojej aplikacji
 
@@ -56,8 +56,8 @@ Dodaj `graphify-out/` do głównego `.gitignore` przed użyciem Graphify. Upewni
 
 | Poziom | Przykłady |
 |---|---|
-| Błąd w `check` | Surowe efekty poza adapterami, brak komentarza przy efekcie, złamanie reguł hooków, wybrane błędy typów i Promise, niestabilne klucze, błędy zapytań, naruszenie warstw, cykle, nieużywane pliki lub eksporty |
-| Ostrzeżenie w `check`, błąd w `strict` | Ręczna memoizacja bez uzasadnienia, szeroka subskrypcja magazynu, nadmiar stanu, rozmiar i złożoność komponentu. Dodatkowo strict kontroluje pakiety przez Knip |
+| Błąd w `check` | Surowe efekty poza adapterami, efekt pod zmienioną nazwą lub przekazany jako wartość, każdy komentarz w `src/`, zawężające rzutowania `as`, złamanie reguł hooków, wybrane błędy typów i Promise, niestabilne klucze, błędy zapytań, naruszenie warstw, cykle, nieużywane pliki lub eksporty |
+| Ostrzeżenie w `check`, błąd w `strict` | Szeroka subskrypcja magazynu, nadmiar stanu, rozmiar i złożoność komponentu. Dodatkowo strict kontroluje pakiety przez Knip |
 | Weryfikacja w PR lub w testach | Poprawność synchronizacji, tożsamość organizacji i rekordu, obsługa konfliktów i anulowania, wydajność, dostępność z klawiatury, poprawność biznesowa |
 
 Przykładowy workflow wykonuje `check`. Po opanowaniu ostrzeżeń można zastąpić ten argument przez `strict`. Skonfiguruj w repozytorium wymagany status przed scaleniem. Agent nie powinien móc samodzielnie obniżyć rygoru kontroli w tym samym PR co zmiana funkcjonalności.

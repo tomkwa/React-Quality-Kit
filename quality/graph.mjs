@@ -1,4 +1,3 @@
-// Optional local inspection. No CLI installation or remote model calls here.
 import { spawnSync } from 'node:child_process'
 import { existsSync } from 'node:fs'
 

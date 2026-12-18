@@ -59,11 +59,15 @@ Wybór zakładki i otwarcie pomocy mogą zmieniać się niezależnie. Trzymaj je
 
 ## 3. Tożsamość wierszy i formularzy
 
-```tsx
-// Błąd przy sortowaniu
-variants.map((variant, i) => <VariantRow key={i} variant={variant} />)
+Indeks jako klucz psuje stan wiersza przy sortowaniu.
 
-// Stabilna tożsamość
+```tsx
+variants.map((variant, i) => <VariantRow key={i} variant={variant} />)
+```
+
+Stabilna tożsamość pochodzi z rekordu.
+
+```tsx
 variants.map(variant => <VariantRow key={variant.rowId} variant={variant} />)
 ```
 
@@ -95,15 +99,13 @@ Zmiana klucza usuwa stan całego poddrzewa. Zastosuj ten wariant dopiero po rozs
 
 W formularzu użyj jednego `onSubmit` i przycisku `type="submit"`. Jednoczesne wywołanie tej samej mutacji w `onClick` oraz `onSubmit` może podwoić zapis. Blokada przycisku pomaga w UI. Operację o trwałych konsekwencjach zabezpiecz również po stronie serwera, np. kluczem idempotencji wspólnym dla ponowień tej samej operacji.
 
-**Wzorzec integracji.** Połączenie istnieje, dopóki komponent obserwuje dany produkt. Efekt należy do adaptera.
+**Wzorzec integracji.** Połączenie istnieje, dopóki komponent obserwuje dany produkt. Efekt należy do adaptera, tutaj `src/integrations/useProductChannel.ts`.
 
 ```tsx
-// src/integrations/useProductChannel.ts
 import { useEffect } from 'react'
 import { openProductChannel } from './productChannel'
 
 export function useProductChannel(tenantId: string, productId: string) {
-  // @sync Kanał produktu. Zamknij subskrypcję po zmianie produktu lub odmontowaniu.
   useEffect(() => {
     const channel = openProductChannel(tenantId, productId)
     return () => { channel.close() }
@@ -119,8 +121,9 @@ Przy przełączeniu produktu lub odmontowaniu zakończ połączenie, ponowienia 
 
 ## 5. Cache rozdzielony według organizacji
 
+Błąd. Różne organizacje i zestawy filtrów współdzielą wpis.
+
 ```tsx
-// Błąd. Różne organizacje i zestawy filtrów współdzielą wpis.
 useQuery({
   queryKey: ['products'],
   queryFn: () => api.list(tenantId, filters),
@@ -203,13 +206,15 @@ To mapa odpowiedzialności. Nie twórz pustych katalogów ani osobnego serwisu i
 
 ### Typy na granicy API
 
+Błąd. Samo rzutowanie nie sprawdza odpowiedzi.
+
 ```ts
-// Błąd. Samo rzutowanie nie sprawdza odpowiedzi.
 const product = (await response.json()) as Product
 ```
 
+Wzorzec z istniejącym schematem walidującym.
+
 ```ts
-// Wzorzec z istniejącym schematem walidującym
 if (!response.ok) throw new Error(`HTTP ${response.status}`)
 const payload: unknown = await response.json()
 const product = productSchema.parse(payload)

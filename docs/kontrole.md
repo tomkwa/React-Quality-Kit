@@ -32,26 +32,26 @@ Plik `quality/eslint.config.mjs` zawiera również lokalne reguły. Możesz otwo
 
 | Kontrola | Błąd w podstawowym CI | Ostrzeżenie lub przegląd |
 |---|---|---|
-| Efekty | Rozpoznane importy i użycia trzech hooków poza integracjami, przekazywanie surowych efektów, brak `@sync` w adapterze, zależności hooków | Sens synchronizacji, ponowne montowanie, poprawność cleanupu |
+| Efekty | Rozpoznane importy i użycia trzech hooków poza integracjami, przekazywanie surowych efektów, efekt pod aliasem lub jako wartość w adapterze, hooki Reacta pod zmienioną nazwą, zależności hooków | Sens synchronizacji, ponowne montowanie, poprawność cleanupu |
 | React | Hooki w warunkach, wykrywane mutacje i zapisy podczas renderu, zagnieżdżone komponenty, indeksy i brakujące klucze w typowych listach | Koszt renderu, wielkość subskrypcji, stabilność kontekstu |
-| Typy | Jawne `any`, wybrane niebezpieczne operacje na `any`, `!`, `as unknown as`, niewłaściwe Promise, niepełny switch po unii | Granice API, walidacja czasu wykonania, zgodność kontraktu |
+| Typy | Jawne `any`, wybrane niebezpieczne operacje na `any`, `!`, zawężające rzutowania `as`, w tym `as never` i `as unknown as`, niewłaściwe Promise, niepełny switch po unii | Granice API, walidacja czasu wykonania, zgodność kontraktu |
 | TanStack Query | Zależności queryFn pominięte w kluczu, niestabilny klient, rozpakowanie reszty obiektu zapytania i inne reguły zalecane | Tenant pobierany z kontekstu, cache po wylogowaniu, unieważnienie i rollback |
-| Higiena | Wyłączanie ESLint/Oxlint i typowe dyrektywy TS tłumiące błędy. Bezpośrednie przypisanie do parametrów i ich właściwości | Obejścia przez aliasy, generatory, abstrakcje i zmiany w samych narzędziach |
+| Higiena | Każdy komentarz w `src/`, w tym dyrektywy ESLint, Oxlint i TypeScript oraz znaczniki JSDoc. Bezpośrednie przypisanie do parametrów i ich właściwości | Obejścia przez aliasy, generatory, abstrakcje i zmiany w samych narzędziach |
 | JSX | Użycie `dangerouslySetInnerHTML`, typowe problemy z interakcjami, rolami i tekstami alternatywnymi | Semantyka komponentów bibliotecznych, dostępność klawiaturą i kontrast |
 | Next.js | Presety recommended i core-web-vitals aktywne, gdy `next` jest bezpośrednią zależnością aplikacji | `use client` w pliku page lub layout, rozmiar klienta i równoległość zapytań |
 
-W TS działa `recommendedTypeChecked` z `projectService`. Linter używa najbliższego właściwego tsconfig. Kontrola `types` osobno rozszerza główny tsconfig o ścisłe opcje i własne include/exclude. Sprawdź, czy bazowy projekt nie wyłącza jawnie składowych strict, np. `strictNullChecks`, oraz czy widzi deklaracje globalne. W aplikacji Vite z samymi references wskaż w `quality/tsconfig.json` plik aplikacji, zwykle `../tsconfig.app.json`. Pliki JS mają reguły składniowe React i ESLint. Sprawdzanie typów JS zależy od allowJs/checkJs w aplikacji.
+W TS działa `recommendedTypeChecked` z `projectService`. Linter używa najbliższego właściwego tsconfig. Kontrola `types` osobno rozszerza główny tsconfig o ścisłe opcje i własne include/exclude. Sprawdź, czy bazowy projekt nie wyłącza jawnie składowych strict, np. `strictNullChecks`, oraz czy widzi deklaracje globalne. Kontrola wymusza `noCheck: false`, więc wyłączenie sprawdzania w konfiguracji aplikacji jej nie osłabia. Gdy w katalogu aplikacji jest `tsconfig.app.json`, jak w szablonie Vite z references, kontrole `types` i `arch` same korzystają z niego przez `quality/tsconfig.vite.json`. Wymuszone opcje są w `quality/tsconfig.strict.json` i mają pierwszeństwo przed konfiguracją aplikacji. Pliki JS mają reguły składniowe React i ESLint. Sprawdzanie typów JS zależy od allowJs/checkJs w aplikacji.
 
 **Próg przeglądu.** Od szóstego `useState`, trzeciego literalnego booleanu w `useState`, dziewiątego atrybutu bezpośrednio na komponencie JSX, ponad 200 linii funkcji lub 400 linii pliku, złożoności ponad 10 albo głębokości bloków ponad 3 pojawia się ostrzeżenie. Licznik linii pomija komentarze i puste wiersze. Spread liczy się jako jeden atrybut. Reguła store szuka formy `useNazwaStore()`. Kod może poprawnie reprezentować kilka niezależnych stanów.
 
-**Konwencja komentarzy.** Umieść komentarz bezpośrednio nad linią wywołania. Podaj co najmniej 12 znaków treści po znaczniku. Komentarz musi przetrwać formatowanie. `@sync` jest wymagany, a brak `@perf` generuje ostrzeżenie. Inne reguły dalej działają.
+**Bez komentarzy.** Reguła `project/no-comments` zgłasza każdy komentarz w `src/`. Komentarz przestaje być prawdziwy po zmianie kodu, a agent poprawiający kod rzadko go aktualizuje. Intencję zapisz w nazwach, typach i testach, a uzasadnienie w opisie PR. Jedyny wyjątek to `/// <reference ... />` w pliku `.d.ts`. Przy okazji znikają obejścia oparte na komentarzach, czyli dyrektywy wyłączające lint, `@ts-expect-error` i znacznik `@public` ukrywający eksport przed Knip. Pliki generowane z komentarzami dodaj centralnie do `globalIgnores`.
+
+**Hooki wprost.** Każdy hook Reacta wywołuje się wprost pod własną nazwą, np. `useMemo(...)` albo `React.useMemo(...)`, a surowy efekt tylko w `src/integrations/`. Alias, inna nazwa namespace niż `React`, destrukturyzacja, reeksport i przekazanie hooka jako wartości są błędem, bo reguły hooków rozpoznają hook po nazwie. Z tego samego powodu dynamiczny `import()` i `require` wymagają stałej ścieżki albo szablonu z prefiksem ścieżki, np. `` import(`./locales/${lang}.ts`) ``.
 
 ```tsx
-// src/integrations/useDocumentTitle.ts
 import { useEffect } from 'react'
 
 export function useDocumentTitle(title: string) {
-  // @sync Tytuł karty. Przywróć poprzedni tytuł po odmontowaniu.
   useEffect(() => {
     const previous = document.title
     document.title = title
@@ -60,12 +60,11 @@ export function useDocumentTitle(title: string) {
 }
 ```
 
-```tsx
-// @perf Biblioteka tabeli resetuje zaznaczenie po zmianie referencji kolumn.
-const columns = useMemo(() => buildColumns(locale), [locale])
-```
+Przykład z `src/integrations/useDocumentTitle.ts` zakłada jednego właściciela tytułu. W projekcie Next z mechanizmem metadata użyj go do zarządzania tytułem.
 
-Przykład tytułu zakłada jednego właściciela. W projekcie Next z mechanizmem metadata użyj go do zarządzania tytułem. Przykład memoizacji ma sens tylko przy rzeczywistym kontrakcie biblioteki.
+**Memoizacja.** Błędem jest `useMemo` lub `useCallback` z pustą listą zależności bez odwołań do zakresu komponentu. Pozostałą ręczną memoizację uzasadnij w opisie PR pomiarem albo kontraktem tożsamości referencji.
+
+**Rzutowania.** `@typescript-eslint/no-unsafe-type-assertion` zgłasza każde `as`, które zawęża typ, także `as never`, rzutowanie wyniku `response.json()` i elementu DOM. Zastąp je walidacją, funkcją sprawdzającą typ albo `instanceof`. `as const` pozostaje dozwolone.
 
 ### Diagnostyka
 
@@ -105,6 +104,6 @@ dot -Tsvg imports.dot -o imports.svg
 
 ## 4. Co wymaga człowieka lub testu zachowania
 
-Analiza składniowa rozpoznaje typowe importy, aliasy, namespace, destrukturyzację i reeksporty. Nie śledzi każdego przepływu symboli między modułami. Może też pomylić lokalną funkcję o nazwie hooka React z hookiem. Komentarz przy efekcie nie dowodzi poprawności sprzątania. Reguły nie ustalą samodzielnie kompletności logiki uprawnień, intencji zapisu, dopuszczalnych stanów biznesowych, optymalnej kolejności requestów ani jakości abstrakcji. Sprawdź [scenariusze](wzorce.md) i [testy interakcji](narzedzia.md).
+Analiza składniowa rozpoznaje typowe importy, aliasy, namespace, destrukturyzację i reeksporty. Nie śledzi każdego przepływu symboli między modułami. Nie zatrzyma też adaptera, który przyjmuje dowolną funkcję i wywołuje ją w efekcie. Zmiany w `src/integrations/` i `quality/` obejmij przeglądem właścicieli. Może też pomylić lokalną funkcję o nazwie hooka React z hookiem. Reguły nie ustalą samodzielnie kompletności logiki uprawnień, intencji zapisu, dopuszczalnych stanów biznesowych, optymalnej kolejności requestów ani jakości abstrakcji. Sprawdź [scenariusze](wzorce.md) i [testy interakcji](narzedzia.md).
 
 [ESLint](https://eslint.org/docs/latest/use/configure/configuration-files) · [typescript-eslint](https://typescript-eslint.io/getting-started/typed-linting/) · [React Hooks](https://react.dev/reference/eslint-plugin-react-hooks) · [ESLint React](https://www.eslint-react.xyz/) · [TanStack Query](https://tanstack.com/query/latest/docs/eslint/eslint-plugin-query) · [Oxlint](https://oxc.rs/docs/guide/usage/linter/config) · [Knip](https://knip.dev/reference/configuration) · [Dependency Cruiser](https://github.com/sverweij/dependency-cruiser/blob/main/doc/rules-reference.md)

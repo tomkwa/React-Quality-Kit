@@ -43,10 +43,9 @@ Przykład zakłada React, automatyczną transformację JSX i Vitest. W projekcie
 npm install --save-dev --save-exact vitest jsdom @testing-library/react @testing-library/dom @testing-library/user-event
 ```
 
-Przykład `src/components/PriceEditor.test.tsx` wymaga dostosowania importu i właściwości do aplikacji. Zakładamy, że edytor ma pole z etykietą „Cena”, przycisk „Zapisz”, komunikat o błędzie z rolą `alert` i metodę `onSave`. To test reguły biznesowej, że cena nie może być ujemna.
+Przykład `src/components/PriceEditor.test.tsx` wymaga dostosowania importu i właściwości do aplikacji. Zakładamy, że edytor ma pole z etykietą „Cena”, przycisk „Zapisz”, komunikat o błędzie z rolą `alert` i metodę `onSave`. To test reguły biznesowej, że cena nie może być ujemna. Środowisko jsdom ustaw w konfiguracji Vitest przez `test.environment`, bo komentarz `@vitest-environment` w pliku narusza zakaz komentarzy w `src/`.
 
 ```tsx
-// @vitest-environment jsdom
 import { afterEach, expect, test, vi } from "vitest"
 import { cleanup, render, screen } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"

@@ -1,4 +1,3 @@
-// Copies only the quality tools, policy and docs. No installs, no overwrites.
 import {
   existsSync,
   readFileSync,
@@ -43,6 +42,8 @@ const items = [
   'quality/oxlint.json',
   'quality/knip.json',
   'quality/tsconfig.json',
+  'quality/tsconfig.vite.json',
+  'quality/tsconfig.strict.json',
   'quality/dependency-cruiser.cjs',
   'quality/run.mjs',
   'quality/test.mjs',

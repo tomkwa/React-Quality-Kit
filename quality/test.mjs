@@ -1,4 +1,3 @@
-// Self-contained regression corpus. Never modify application sources.
 import { mkdtempSync, writeFileSync, mkdirSync, rmSync, copyFileSync, readFileSync } from 'node:fs'
 import { join, dirname } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -34,6 +33,22 @@ function run(pkg, bin, args) {
 }
 
 const boundary = 'project/effect-boundary'
+const comments = 'project/no-comments'
+const unsafeAssertion = '@typescript-eslint/no-unsafe-type-assertion'
+const compilerOptions = {
+  strict: true,
+  jsx: 'react-jsx',
+  module: 'ESNext',
+  moduleResolution: 'Bundler',
+  target: 'ES2022',
+  allowJs: true,
+  skipLibCheck: true,
+  paths: { '@/*': ['./src/*'] },
+}
+function runner(name) {
+  const result = spawnSync(process.execPath, [join(home, 'run.mjs'), name], { encoding: 'utf8' })
+  return [result.status, result.stdout + result.stderr]
+}
 const cases = [
   ['named import', boundary, "import {useEffect} from 'react'; export const ref = useEffect"],
   ['alias', boundary, "import {useEffect as sync} from 'react'; export function useBad(){sync(()=>{},[])}"],
@@ -58,11 +73,75 @@ const cases = [
   ['star export', boundary, "export * from 'react'"],
   ['require', boundary, "const R=require('react'); R.useEffect(()=>{},[])", 'features/require.cjs'],
   ['dynamic import', boundary, "export const load=()=>import('react')"],
+  ['template import', boundary, 'export const load=()=>import(`react`)'],
+  ['computed import', boundary, "const name='react'; export const load=()=>import(name)"],
   [
-    'integration needs note',
+    'namespace default',
     boundary,
-    "import {useEffect} from 'react'; export function useBad(){useEffect(()=>{},[])}",
-    'integrations/reason.ts',
+    "import * as React from 'react'; export function useBad(){React.default.useEffect(()=>{},[])}",
+    'integrations/default.ts',
+  ],
+  [
+    'vendored path import',
+    boundary,
+    "import {useEffect as run} from '../../node_modules/react/index.js'; export function useBad(){run(()=>{},[])}",
+    'features/vendored.js',
+  ],
+  [
+    'module require',
+    boundary,
+    "const R=module.require('react'); R.useEffect(()=>{},[])",
+    'features/module.cjs',
+  ],
+  [
+    'require alias',
+    boundary,
+    "const load=require; const R=load('react'); R.useEffect(()=>{},[])",
+    'features/load.cjs',
+  ],
+  ['hook re-export', boundary, "export {useMemo as cache} from 'react'"],
+  ['hook as value', boundary, "import {useMemo} from 'react'; export const cache=useMemo"],
+  ['ignored directory', comments, '// note\nexport const x=1', 'build/hidden.ts'],
+  [
+    'integration alias',
+    boundary,
+    "import {useEffect as sync} from 'react'; export function useBad(){sync(()=>{},[])}",
+    'integrations/alias.ts',
+  ],
+  [
+    'integration renamed namespace',
+    boundary,
+    "import * as R from 'react'; export function useBad(){R.useEffect(()=>{},[])}",
+    'integrations/renamed.ts',
+  ],
+  [
+    'integration effect as value',
+    boundary,
+    "import {useEffect} from 'react'; export const api={sync:useEffect}",
+    'integrations/value.ts',
+  ],
+  [
+    'integration member as value',
+    boundary,
+    "import * as React from 'react'; export const sync=React.useEffect",
+    'integrations/member.ts',
+  ],
+  [
+    'integration local export',
+    boundary,
+    "import {useEffect} from 'react'; export {useEffect as sync}",
+    'integrations/local.ts',
+  ],
+  [
+    'integration namespace spread',
+    boundary,
+    "import * as React from 'react'; export const copy={...React}",
+    'integrations/spread.ts',
+  ],
+  [
+    'renamed hook',
+    boundary,
+    "import {useMemo as cache} from 'react'; export function useCalc(n:number){return cache(()=>[n],[n])}",
   ],
   ['integration forwarding', boundary, "export {useEffect} from 'react'", 'integrations/export.ts'],
   [
@@ -70,7 +149,6 @@ const cases = [
     'react-hooks/exhaustive-deps',
     `import {useEffect} from 'react'
     export function useBad(t:string) {
-      // @sync Browser title set on update
       useEffect(()=>{document.title=t},[])
     }`,
     'integrations/deps.ts',
@@ -80,7 +158,6 @@ const cases = [
     '@eslint-react/web-api/no-leaked-interval',
     `import {useEffect} from 'react'
     export function useBad() {
-      // @sync External clock updates the console
       useEffect(()=>{setInterval(()=>console.log('tick'),1000)},[])
     }`,
     'integrations/leak.ts',
@@ -107,11 +184,9 @@ const cases = [
   ],
   ['random key', 'project/stable-key', 'export function View(){return <i key={Math.random()}/> }'],
   [
-    'memo review',
-    'project/review',
-    "import {useMemo} from 'react'; export function useCalc(){return useMemo(()=>1,[])}",
-    null,
-    1,
+    'needless memo',
+    '@eslint-react/no-unnecessary-use-memo',
+    "import {useMemo} from 'react'; export function useCalc(){const value=useMemo(()=>1,[]);return value}",
   ],
   [
     'whole store',
@@ -128,12 +203,27 @@ const cases = [
     1,
   ],
   ['any', '@typescript-eslint/no-explicit-any', 'export type X=any'],
-  ['double assertion', 'no-restricted-syntax', 'export const x=1 as unknown as string'],
+  ['double assertion', unsafeAssertion, 'export const x=1 as unknown as string'],
+  ['never assertion', unsafeAssertion, 'export const x:string=1 as never'],
+  [
+    'response assertion',
+    unsafeAssertion,
+    'export async function load(r:Response){return (await r.json()) as {id:string}}',
+  ],
+  [
+    'positional key',
+    'no-restricted-syntax',
+    'export function View({rows}:{rows:readonly string[]}){const idx=rows.length;return <i key={idx}/>}',
+  ],
   ['non-null', '@typescript-eslint/no-non-null-assertion', 'export function force(x?:number){return x!}'],
   ['promise', '@typescript-eslint/no-floating-promises', 'export function lost(){Promise.resolve(2)}'],
   ['mutating params', 'no-param-reassign', 'export function bad(row:{id:number}){row.id=2}'],
-  ['suppression', 'project/no-suppression', '// eslint-disable-next-line\nexport const x=1'],
-  ['type bypass', 'project/no-suppression', '// @ts-ignore\nexport const x=1'],
+  ['suppression', comments, '// eslint-disable-next-line\nexport const x=1'],
+  ['type bypass', comments, "/// @ts-expect-error: reason\nexport const x:number='a'"],
+  ['block comment', comments, '/* note */\nexport const x=1'],
+  ['public tag', comments, '/** @public */\nexport const x=1'],
+  ['JSX comment', comments, 'export function View(){return <b>{/* note */}</b>}'],
+  ['declaration comment', comments, '// note\ndeclare const flag: string', 'types/note.d.ts'],
   [
     'query key',
     '@tanstack/query/exhaustive-deps',
@@ -152,10 +242,46 @@ const cases = [
     null,
     `import {useEffect} from 'react'
     export function useTitle(t:string) {
-      // @sync Browser title restored on cleanup
       useEffect(()=>{const old=document.title;document.title=t;return ()=>{document.title=old}},[t])
     }`,
     'integrations/good.ts',
+  ],
+  [
+    'valid namespace integration',
+    null,
+    `import * as React from 'react'
+    export function useTitle(t:string) {
+      React.useEffect(()=>{document.title=t},[t])
+    }`,
+    'integrations/namespace.ts',
+  ],
+  [
+    'valid namespace types',
+    null,
+    `import * as React from 'react'
+    export function View({children}:{children:React.ReactNode}){return <React.Fragment>{children}</React.Fragment>}`,
+  ],
+  [
+    'valid memo',
+    null,
+    `import {useMemo} from 'react'
+    export function useDoubled(rows:readonly number[]){return useMemo(()=>rows.map(n=>n*2),[rows])}`,
+  ],
+  ['valid relative import', null, 'export const load=(lang:string)=>import(`./locales/${lang}.ts`)'],
+  ['valid namespace type query', null, "import type * as React from 'react'; export type Api=typeof React"],
+  [
+    'valid preserved reference',
+    null,
+    `/// <reference types='react' preserve="true" />\ndeclare const mode: string`,
+    'types/preserve.d.ts',
+  ],
+  ['valid local require', null, "const data=require('./data.cjs'); module.exports=data", 'features/data.cjs'],
+  ['valid const assertion', null, "export const modes=['a','b'] as const"],
+  [
+    'valid declaration reference',
+    null,
+    '/// <reference lib="dom" />\ndeclare const flag: string',
+    'types/env.d.ts',
   ],
   ['unrelated property', null, 'export const api={useEffect: 42}; export const id=api.useEffect'],
   ['valid stable key', null, "export function View(){return ['a','b'].map(id=><li key={id}>{id}</li>)}"],
@@ -184,7 +310,6 @@ const cases = [
     `import {useEffect,useState} from 'react'
     export function useBad(n:number) {
       const [x,setX]=useState(0)
-      // @sync Intentionally wrong effect here
       useEffect(()=>{setX(n)},[n])
       return x
     }`,
@@ -205,22 +330,7 @@ const cases = [
 ]
 try {
   process.chdir(temp)
-  write(
-    'tsconfig.json',
-    JSON.stringify({
-      compilerOptions: {
-        strict: true,
-        jsx: 'react-jsx',
-        module: 'ESNext',
-        moduleResolution: 'Bundler',
-        target: 'ES2022',
-        allowJs: true,
-        skipLibCheck: true,
-        paths: { '@/*': ['./src/*'] },
-      },
-      include: ['src'],
-    }),
-  )
+  write('tsconfig.json', JSON.stringify({ compilerOptions, include: ['src'] }))
   write('package.json', JSON.stringify({ name: 'fixture', private: true, dependencies: { next: '16.5.3' } }))
   write(
     'src/query-stub.d.ts',
@@ -249,8 +359,9 @@ try {
   write('src/components/y.ts', "import '../domain/x'; export const y=1")
   write('src/components/orphan.tsx', 'export const orphan = <div onClick={()=>{}}>OK</div>')
   mkdirSync('quality')
-  for (const f of ['dependency-cruiser.cjs', 'oxlint.json', 'knip.json', 'tsconfig.json'])
-    copyFileSync(join(home, f), join('quality', f))
+  const configs = ['dependency-cruiser.cjs', 'oxlint.json', 'knip.json']
+  const projects = ['tsconfig.json', 'tsconfig.vite.json', 'tsconfig.strict.json']
+  for (const f of [...configs, ...projects]) copyFileSync(join(home, f), join('quality', f))
   const [arch, out] = run('dependency-cruiser', 'depcruise', [
     '--config',
     'quality/dependency-cruiser.cjs',
@@ -266,8 +377,39 @@ try {
   const [dead, od] = run('knip', 'knip', ['--config', 'quality/knip.json', '--include', 'files'])
   verify('unused file', dead === 1 && od.includes('orphan.tsx'), od)
   write('src/typecheck.ts', 'export const invalid:number = [1][5]')
+  const unchecked = { compilerOptions: { ...compilerOptions, noCheck: true }, include: ['src'] }
+  write('tsconfig.json', JSON.stringify(unchecked))
   const [types, ot] = run('typescript', 'tsc', ['-p', 'quality/tsconfig.json'])
-  verify('unchecked indexed access', types !== 0 && ot.includes('typecheck.ts') && ot.includes('TS2322'), ot)
+  verify(
+    'unchecked indexed access despite noCheck',
+    types !== 0 && ot.includes('typecheck.ts') && ot.includes('TS2322'),
+    ot,
+  )
+  mkdirSync('quality/node_modules')
+  Object.assign(unchecked.compilerOptions, { noPropertyAccessFromIndexSignature: true, composite: true })
+  Object.assign(unchecked.compilerOptions, { declarationMap: true, emitDeclarationOnly: true })
+  write('tsconfig.app.json', JSON.stringify(unchecked))
+  write(
+    'tsconfig.json',
+    JSON.stringify({
+      compilerOptions: { noPropertyAccessFromIndexSignature: false },
+      files: [],
+      references: [{ path: './tsconfig.app.json' }],
+    }),
+  )
+  write('src/labels.ts', 'const labels:Record<string,string>={}; export const home=labels.home')
+  const [viteTypes, ovt] = runner('types')
+  verify(
+    'Vite references types',
+    viteTypes === 1 && ovt.includes('typecheck.ts') && ovt.includes('TS2322') && ovt.includes('TS4111'),
+    ovt,
+  )
+  const [viteArch, ova] = runner('arch')
+  verify(
+    'Vite references aliases',
+    viteArch === 1 && ova.includes('domain-is-independent') && !ova.includes('local-imports-resolve'),
+    ova,
+  )
 } finally {
   process.chdir(base)
   rmSync(temp, { recursive: true, force: true })

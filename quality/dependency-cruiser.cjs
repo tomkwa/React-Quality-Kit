@@ -1,4 +1,4 @@
-// Adapt layers after checking the actual import graph. Matches resolved paths.
+const { existsSync } = require('node:fs')
 const rule = (name, from, to) => ({ name, severity: 'error', from, to })
 module.exports = {
   forbidden: [
@@ -32,10 +32,10 @@ module.exports = {
     ),
   ],
   options: {
-    tsConfig: { fileName: 'tsconfig.json' },
+    tsConfig: { fileName: existsSync('tsconfig.app.json') ? 'tsconfig.app.json' : 'tsconfig.json' },
     tsPreCompilationDeps: true,
     doNotFollow: { path: '(^|/)node_modules/' },
-    exclude: { path: '(^|/)(graphify-out|coverage|dist|\\.next)/' },
+    exclude: { path: '(^|/)graphify-out/' },
     enhancedResolveOptions: {
       exportsFields: ['exports'],
       conditionNames: ['import', 'require', 'node', 'default'],

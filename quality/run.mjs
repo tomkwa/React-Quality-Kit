@@ -1,13 +1,20 @@
-// No downloads, shell interpolation or automatic fixes. Run from the application root.
 import { spawnSync } from 'node:child_process'
 import { existsSync, readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 const directory = fileURLToPath(new URL('.', import.meta.url))
+const viteApp = existsSync('tsconfig.app.json')
 const checks = {
   lint: ['eslint', 'eslint', '--config', 'quality/eslint.config.mjs', 'src'],
-  types: ['typescript', 'tsc', '--project', 'quality/tsconfig.json', '--pretty', 'false'],
+  types: [
+    'typescript',
+    'tsc',
+    '--project',
+    viteApp ? 'quality/tsconfig.vite.json' : 'quality/tsconfig.json',
+    '--pretty',
+    'false',
+  ],
   a11y: ['oxlint', 'oxlint', '--config', 'quality/oxlint.json', '--disable-nested-config', 'src'],
   arch: [
     'dependency-cruiser',
