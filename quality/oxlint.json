@@ -24,5 +24,17 @@
     "jsx-a11y/role-supports-aria-props": "error",
     "jsx-a11y/tabindex-no-positive": "error"
   },
+  "settings": {
+    "jsx-a11y": {"components": {"Button": "button", "Input": "input", "Label": "label"}}
+  },
+  "overrides": [
+    {
+      "files": ["**/src/components/ui/**"],
+      "rules": {
+        "jsx-a11y/control-has-associated-label": "off",
+        "jsx-a11y/label-has-associated-control": "off"
+      }
+    }
+  ],
   "ignorePatterns": ["**/graphify-out/**"]
 }

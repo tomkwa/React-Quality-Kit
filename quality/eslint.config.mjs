@@ -209,6 +209,7 @@ export default defineConfig([
     '**/node_modules/**',
     '**/graphify-out/**',
     'quality/**',
+    '**/*.gen.ts',
   ]),
   { linterOptions: { noInlineConfig: true, reportUnusedDisableDirectives: 'error' } },
   {
@@ -279,6 +280,7 @@ export default defineConfig([
       '@typescript-eslint/consistent-type-imports': 'warn',
     },
   },
+  { files: ['src/components/ui/**'], rules: { '@typescript-eslint/consistent-type-imports': 'off' } },
   ...(isNext
     ? [
         {

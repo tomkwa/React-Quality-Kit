@@ -410,6 +410,22 @@ try {
     viteArch === 1 && ova.includes('domain-is-independent') && !ova.includes('local-imports-resolve'),
     ova,
   )
+  rmSync('src', { recursive: true })
+  write('src/main.ts', "import './routes/index'; import './components/ui/box'; import './queries/api.gen'")
+  write('src/routes/index.ts', 'export const Route = 1')
+  write('src/components/ui/box.ts', 'export const Box = 1')
+  write('src/queries/api.gen.ts', '/* eslint-disable */\nexport const x: any = 1')
+  write('src/components/up.ts', "import '../routes/index'")
+  write('src/components/Loose.tsx', 'export const Loose = () => <Label>Name</Label>')
+  write('src/components/ui/label.tsx', 'export const Label = (props: object) => <label {...props} />')
+  const [, routes] = run('dependency-cruiser', 'depcruise', ['--config', 'quality/dependency-cruiser.cjs', 'src'])
+  verify('component imports a route', routes.includes('no-upward-imports'), routes)
+  const [, labels] = run('oxlint', 'oxlint', ['--config', 'quality/oxlint.json', '--no-ignore', 'src'])
+  verify('label without a control', /Loose\.tsx.*label-has-associated-control/.test(labels), labels)
+  verify('valid library label', !/ui[\\/]label\.tsx/.test(labels), labels)
+  const [, exported] = run('knip', 'knip', ['--config', 'quality/knip.json', '--include', 'exports'])
+  verify('valid route, library and generated exports', !/index\.ts|box\.ts|api\.gen/.test(exported), exported)
+  verify('generated file is not linted', await lint.isPathIgnored(join(temp, 'src/queries/api.gen.ts')), '')
 } finally {
   process.chdir(base)
   rmSync(temp, { recursive: true, force: true })

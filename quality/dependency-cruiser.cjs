@@ -13,9 +13,9 @@ module.exports = {
     rule(
       'no-upward-imports',
       { path: '^src/(components|hooks|queries|stores|integrations|domain)/' },
-      { path: '^src/(features|app|pages)/' },
+      { path: '^src/(features|app|pages|routes)/' },
     ),
-    rule('no-route-imports-from-features', { path: '^src/features/' }, { path: '^src/(app|pages)/' }),
+    rule('no-route-imports-from-features', { path: '^src/features/' }, { path: '^src/(app|pages|routes)/' }),
     rule(
       'adapters-do-not-import-ui',
       { path: '^src/(queries|stores|integrations)/' },
