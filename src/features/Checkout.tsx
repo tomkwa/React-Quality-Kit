@@ -49,12 +49,41 @@ function DiscountField({ value, onChange }: { value: number; onChange: (value: n
   )
 }
 
+function Due({ quote }: { quote: ReturnType<typeof useQuote> }) {
+  return (
+    <>
+      <p className="flex items-baseline justify-between text-lg">
+        Do zapłaty
+        <output className="text-2xl font-semibold tabular-nums" aria-label="Do zapłaty">
+          {quote.data === undefined ? '—' : money(quote.data)}
+        </output>
+      </p>
+      {quote.isError && (
+        <div role="alert" className="flex flex-wrap items-center justify-between gap-4">
+          Nie udało się policzyć ceny.
+          <Button
+            type="button"
+            variant="outline"
+            onClick={() => {
+              quote.refetch().catch(reportError)
+            }}
+          >
+            Policz ponownie
+          </Button>
+        </div>
+      )}
+    </>
+  )
+}
+
+const conflicted = (error: Error | null) => error instanceof ApiError && error.code === 'ORDER_CONFLICT'
+
 function Outcome({ order }: { order: ReturnType<typeof usePlaceOrder> }) {
   if (order.isSuccess) return <p role="status">Zamówienie przyjęte. Faktura na {money(order.data.amountCents)}.</p>
   if (!order.isError) return null
   return (
     <p role="alert">
-      {order.error instanceof ApiError && order.error.code === 'ORDER_CONFLICT'
+      {conflicted(order.error)
         ? 'To zamówienie zapisano już z inną ceną. Zacznij nowe.'
         : 'Nie wiemy, czy zamówienie dotarło. Ponów, nie zapłacisz dwa razy.'}
     </p>
@@ -96,15 +125,9 @@ export function Checkout() {
               <PriceField value={price} valid={price === '' || amountCents !== null} onChange={setPrice} />
               <DiscountField value={discountPct} onChange={setDiscountPct} />
             </fieldset>
-            <p className="flex items-baseline justify-between text-lg">
-              Do zapłaty
-              <output className="text-2xl font-semibold tabular-nums" aria-label="Do zapłaty">
-                {quote.data === undefined ? '—' : money(quote.data)}
-              </output>
-            </p>
-            {quote.isError && <p role="alert">Nie udało się policzyć ceny. Spróbuj ponownie za chwilę.</p>}
+            <Due quote={quote} />
             <Outcome order={order} />
-            {!order.isSuccess && (
+            {!order.isSuccess && !conflicted(order.error) && (
               <Button type="submit" disabled={!quote.isSuccess || quote.isPlaceholderData || order.isPending}>
                 {order.isError ? 'Ponów' : 'Zamów'}
               </Button>

@@ -2,6 +2,12 @@
 
 Applies to this application's React and TypeScript source under `src/`. Follow the existing router, UI kit, package manager, API layer and tests. The quality tools have their own npm lockfile. Do not introduce a library just because this document mentions it.
 
+## API and fake API
+
+- `contract/openapi.json` is the only description of the API. After changing it run `npm run api:types`. Never edit `src/queries/api.gen.ts` or `src/routeTree.gen.ts` by hand.
+- `npm run dev` uses the fake API in `mock/handlers.ts`, which refuses every request the contract refuses. `API_URL=http://127.0.0.1:3000 npm run dev` uses a real one.
+- When a write may have reached the server and the answer is unknown, lock its fields and offer only a repeat with the same ID. See `src/features/Checkout.tsx`.
+
 ## Before editing
 
 1. Read the closest instructions, package scripts, TS configuration and relevant tests. Find an analogous feature. Reuse its stable interfaces.
@@ -36,7 +42,7 @@ Applies to this application's React and TypeScript source under `src/`. Follow t
 ## Verification and delivery
 
 1. Add or update tests of observable behavior. For fixes, reproduce the bug first when possible. For an editor cover sorting with active inputs, switching records and tenants, failed saves, late responses and repeated clicks as applicable. Include keyboard and focus checks for changed interactive UI.
-2. Run `node quality/run.mjs check` from the application root, then the application's relevant tests and build. For changes to policy or tooling also run `node quality/test.mjs` and `node quality/run.mjs strict`. Read `docs/kontrole.md` for setup. Do not change tool versions, thresholds, ignore lists, fixtures or CI to get a feature through checks.
+2. Run `npm run check`, `npm test`, `npm run build` and `npm run test:browser` from the application root. In an application that only installed the kit, run `node quality/run.mjs check` and its own tests. For changes to policy or tooling also run `node quality/test.mjs` and `node quality/run.mjs strict`. Read `docs/kontrole.md` for setup. Do not change tool versions, thresholds, ignore lists, fixtures or CI to get a feature through checks.
 3. Review the final diff. Fix new diagnostics. Explain unresolved warnings with evidence. For an existing failure, compare the same command against the baseline. Never claim an unrun test passed.
 4. Report changed behavior, checks actually run, remaining risks and any migration steps. Avoid unrelated package or formatting churn. Never upload private code, traces, graphs or credentials to external services without authorization.
 

@@ -13,7 +13,9 @@
     "api:check": "npm run api:types -- --check",
     "check": "npm run api:check && node quality/run.mjs check",
     "policy:test": "node quality/test.mjs",
-    "test:browser": "playwright test"
+    "test:browser": "playwright test",
+    "test:ci": "npm run api:check && npm test && npm run build && playwright install --with-deps chromium webkit && npm run test:browser",
+    "test": "node --test \"src/**/*.test.ts\" \"mock/**/*.test.ts\""
   },
   "dependencies": {
     "@base-ui/react": "1.10.0",
@@ -36,6 +38,7 @@
     "@types/react": "19.3.4",
     "@types/react-dom": "19.3.0",
     "@vitejs/plugin-react": "6.3.1",
+    "ajv": "8.20.0",
     "openapi-typescript": "7.13.0",
     "tailwindcss": "4.3.5",
     "typescript": "5.9.3",

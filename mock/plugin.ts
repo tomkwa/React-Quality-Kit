@@ -1,13 +1,31 @@
+import { readFileSync } from 'node:fs'
 import { text } from 'node:stream/consumers'
+import { Ajv2020 } from 'ajv/dist/2020.js'
 import type { Plugin } from 'vite'
 import { answer } from './handlers.ts'
+
+const contract = JSON.parse(readFileSync(new URL('../contract/openapi.json', import.meta.url), 'utf8'))
+const ajv = new Ajv2020({ strict: false }).addSchema(contract, 'api')
+const pointer = (key: string) => encodeURIComponent(key.replaceAll('~', '~0').replaceAll('/', '~1'))
+
+export function respond(method: string, pathname: string, body: unknown): [number, object] {
+  const path = Object.keys(contract.paths).find((template) =>
+    new RegExp(`^${template.replaceAll(/\{\w+\}/g, '[^/]+')}$`).test(pathname),
+  )
+  const operation = path && contract.paths[path][method.toLowerCase()]
+  if (!operation) return [404, { error: 'NOT_FOUND' }]
+  const schema = `api#/paths/${pointer(path)}/${method.toLowerCase()}/requestBody/content/${pointer('application/json')}/schema`
+  if (operation.requestBody && !ajv.validate({ $ref: schema }, body)) return [400, { error: 'INVALID_REQUEST' }]
+  return answer(`${method} ${pathname}`, body)
+}
 
 export const mockApi = (): Plugin => ({
   name: 'mock-api',
   configureServer(server) {
     server.middlewares.use('/api', async (request, response, next) => {
       try {
-        const [status, body] = answer(`${request.method} ${request.url}`, JSON.parse((await text(request)) || 'null'))
+        const { pathname } = new URL(request.url ?? '/', 'http://mock')
+        const [status, body] = respond(request.method ?? 'GET', pathname, JSON.parse((await text(request)) || 'null'))
         response.writeHead(status, { 'content-type': 'application/json' }).end(JSON.stringify(body))
       } catch (error) {
         next(error)

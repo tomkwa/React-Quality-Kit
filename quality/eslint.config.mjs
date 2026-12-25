@@ -209,7 +209,8 @@ export default defineConfig([
     '**/node_modules/**',
     '**/graphify-out/**',
     'quality/**',
-    '**/*.gen.ts',
+    'src/routeTree.gen.ts',
+    'src/queries/api.gen.ts',
   ]),
   { linterOptions: { noInlineConfig: true, reportUnusedDisableDirectives: 'error' } },
   {
@@ -272,7 +273,10 @@ export default defineConfig([
       '@eslint-react/no-implicit-key': 'error',
       '@typescript-eslint/no-explicit-any': 'error',
       '@typescript-eslint/no-non-null-assertion': 'error',
-      '@typescript-eslint/no-floating-promises': ['error', { ignoreVoid: false }],
+      '@typescript-eslint/no-floating-promises': [
+        'error',
+        { ignoreVoid: false, allowForKnownSafeCalls: [{ from: 'package', package: 'node:test', name: ['test', 'describe'] }] },
+      ],
       '@typescript-eslint/no-misused-promises': 'error',
       '@typescript-eslint/no-unnecessary-type-assertion': 'error',
       '@typescript-eslint/no-unsafe-type-assertion': 'error',

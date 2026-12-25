@@ -2,11 +2,13 @@
   "entry": [
     "src/{index,main}.{js,jsx,ts,tsx}",
     "src/routes/**/*.{ts,tsx}",
-    "src/**/*.{spec,test}.{js,jsx,ts,tsx}"
+    "src/**/*.{spec,test}.{js,jsx,ts,tsx}",
+    "{mock,e2e}/**/*.{spec,test}.ts"
   ],
   "project": [
     "src/**/*.{js,jsx,ts,tsx,mjs,cjs,mts,cts}",
-    "!**/graphify-out/**"
+    "!**/graphify-out/**",
+    "{mock,e2e}/**/*.ts"
   ],
   "ignore": [
     "quality/**",
@@ -17,7 +19,7 @@
       "exports",
       "types"
     ],
-    "**/*.gen.ts": [
+    "src/queries/api.gen.ts": [
       "exports",
       "types"
     ]

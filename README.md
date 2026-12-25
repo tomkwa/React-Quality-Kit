@@ -1,21 +1,28 @@
-# React Quality Kit
+# React Agent Harness
 
-Zestaw reguł dla agentów piszących React w TypeScripcie. Gotowy do wypróbowania na przykładowym katalogu produktów. W projekcie docelowym narzędzia mają osobny katalog, własne zależności i osobny lockfile. Instalator nie podmienia zależności aplikacji.
+Szablon aplikacji React dla agentów piszących kod: Vite, TanStack Router i Query, TypeScript, typy z opisu API, atrapa API i scenariusze w przeglądarce na desktopie i iPadzie. Reguły jakości w `quality/` mają własne zależności i można je też dodać do istniejącej aplikacji (punkt 2).
 
-**Założenia** — jedna aplikacja, kod pod `src/`, React, TypeScript, Node 24, npm. Reguły dla Next.js uruchamiają się przy wykryciu zależności `next`. Korzystanie z TanStack Query, Zustand, Next lub Graphify jest opcjonalne. Wariant domyślny nie obejmuje rootowych `app/`, `pages/` ani pakietów leżących poza `src/`.
+**Założenia** — jedna aplikacja, kod pod `src/`, Node 24, npm. Reguły dla Next.js uruchamiają się przy wykryciu zależności `next`, ale szablon go nie używa.
 
-## 1. Sprawdź pakiet po rozpakowaniu
-
-W katalogu z tym plikiem uruchom poniższe polecenia.
+## 1. Uruchom szablon
 
 ```sh
-npm ci --include=dev
+npm ci
 npm ci --prefix quality --include=dev --ignore-scripts
-node quality/test.mjs
-node quality/run.mjs strict
+npx playwright install chromium webkit
+npm run dev
 ```
 
-Oczekiwany wynik to 81 zaliczonych prób i `OK lint, types, a11y, arch, dead, deps`. Katalogi `src/` i `public/` są przykładowym wejściem dla kontroli statycznych. Pakiet nie wymaga serwera deweloperskiego. Testy reguł tworzą i usuwają własny katalog tymczasowy.
+Ekran wyceny i zakupu działa pod `http://localhost:5173` na atrapie API. Z prawdziwym API uruchom `API_URL=http://127.0.0.1:3000 npm run dev`. Przykład pasuje do zamówień z szablonu [fastify-agent-harness](https://github.com/tomkwa/fastify-agent-harness). Na fizycznym iPadzie otwórz aplikację przez HTTPS, bo zwykłe `http://` z adresem w sieci lokalnej blokuje `crypto.randomUUID()`.
+
+| Polecenie | Co sprawdza lub robi |
+|---|---|
+| `npm run check` | Zgodność typów z `contract/openapi.json`, lint, typy, dostępność, warstwy, martwy kod |
+| `npm test` | Czysta logika i zgodność atrapy z opisem API |
+| `npm run test:browser` | Scenariusze na desktopie (Chromium) i iPadzie (WebKit), z nagraniem w `reports/browser/` |
+| `npm run policy:test` | Czy same reguły łapią to, co obiecują |
+| `npm run api:types` | Typy na nowo po zmianie opisu API |
+| `npm run test:ci` | Wszystko, czego nie robi `check`, razem z instalacją przeglądarek |
 
 ## 2. Dodaj do swojej aplikacji
 
@@ -27,7 +34,7 @@ node setup.mjs ../moja-aplikacja --ci --apply
 ```
 
 - Bez `--apply` instalator tylko pokazuje plan. Nie wywołuje npm i nie wysyła plików.
-- Przenosi `quality/`, przewodniki i instrukcje. Pomija demonstracyjne `src/`, `public/`, główny manifest, lockfile i tsconfig.
+- Przenosi `quality/`, przewodniki i instrukcje. Pomija przykładową aplikację, główny manifest, lockfile i tsconfig.
 - Jeżeli istnieją już inne instrukcje, zapisze obok `AGENTS.react.md`. Scal ich treść z dotychczasowym `AGENTS.md`. Nazwa pomocnicza sama nie aktywuje reguł. W przypadku innej kolizji instalator przerwie kopiowanie przed zapisem.
 - `--ci` dodaje workflow GitHub Actions dla projektu npm z głównym `package-lock.json`. Pomiń tę opcję dla pnpm, Yarn, innego CI lub gdy najpierw chcesz ocenić istniejący dług. Wtedy zaadaptuj etap instalacji aplikacji z workflow. Pozostaw npm dla wydzielonych narzędzi.
 - `--editor` dodaje główny plik eksportujący konfigurację, jeśli nie ma już płaskiej konfiguracji ESLint. Stosuj w nowym projekcie z edytorem korzystającym z ESLint 10. W istniejącym projekcie można zachować własny ESLint i uruchamiać kontrole niezależnie.

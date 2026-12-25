@@ -134,5 +134,8 @@
       min-height: 2.75rem !important;
       font-size: 1rem !important;
     }
+    :where(button, [role='button']) {
+      min-width: 2.75rem !important;
+    }
   }
 }
