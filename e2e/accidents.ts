@@ -188,13 +188,12 @@ export function accidents(name: string, { open, fill, submit, saved, done = /^Za
       await visit(second)
       const values = await write()
       await expect.poll(() => typed(second)).toEqual(values)
-      const answers = [page, second].map((tab) => tab.waitForResponse((response) => 'idempotency-key' in response.request().headers()))
+      const answered = context.waitForEvent('response', (response) => 'idempotency-key' in response.request().headers())
       await Promise.all([page, second].map((tab) => button(tab).evaluate((element: HTMLButtonElement) => element.click())))
-      await Promise.race(answers)
+      await answered
       await expect(page.getByRole('button', { name: /^(Zapisywanie|Sprawdzanie)…$/ })).toHaveCount(0)
       await expect(second.getByRole('button', { name: /^(Zapisywanie|Sprawdzanie)…$/ })).toHaveCount(0)
       await savedTimes(1)
-      await Promise.allSettled(answers)
     })
 
     test('odmowa: nic nie zapisano, wpisane zostaje i da się zapisać jeszcze raz', async ({ page }) => {
