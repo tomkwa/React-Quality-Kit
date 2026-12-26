@@ -116,3 +116,31 @@ test('ORD-17 pełna pamięć bez starych szkiców: starszy tekst nie wraca, a cz
   await reloaded
   await expect(note).toHaveValue('ą'.repeat(400))
 })
+
+test('ORD-19 za długiej notatki nie da się wysłać także z okna wyboru', async ({ page }) => {
+  const { screen, document } = await newOrder(page.request)
+  const dialog = page.getByRole('dialog')
+  const save = dialog.getByRole('button', { name: 'Zapisz wybraną wartość' })
+  await page.goto(screen)
+  await page.getByLabel('Notatka').fill('ą'.repeat(501))
+  await change(page.request, document, { method: 'PUT', path: '/note', data: { note: 'Od Ani' } })
+  await comeBack(page)
+  await page.getByRole('button', { name: 'Wybierz wartość' }).click()
+  await expect(save).toBeDisabled()
+  await expect(dialog.getByRole('alert')).toHaveText('Skróć notatkę o 1 zn.')
+  await dialog.getByRole('radio', { name: /Użyj zapisanej wartości/ }).check()
+  await save.click()
+  await expect(page.getByLabel('Notatka')).toHaveValue('Od Ani')
+})
+
+test('ORD-20 gdy zamówienia już nie ma, człowiek widzi swój niezapisany tekst i może go skopiować', async ({ page }) => {
+  await page.goto((await newOrder(page.request)).screen)
+  await page.getByLabel('Notatka').fill('Długi tekst,\nktórego szkoda')
+  await page.route('**/api/orders/**', (route) => route.fulfill({ status: 404, json: { error: 'NOT_FOUND' } }))
+  await page.getByRole('button', { name: 'Zapisz notatkę' }).click()
+  await expect(page.getByRole('alert')).toContainText('Nie ma tu nic do pokazania.')
+  await expect(page.getByRole('definition')).toHaveText('Długi tekst,\nktórego szkoda')
+  await expect(page.getByRole('term')).toHaveText('Notatka')
+  await page.reload()
+  await expect(page.getByRole('definition')).toBeVisible()
+})

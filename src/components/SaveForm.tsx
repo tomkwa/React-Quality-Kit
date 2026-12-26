@@ -47,11 +47,21 @@ const problems = {
   failed: 'Nie udało się wczytać danych.',
 }
 
-function NotLoaded({ problem, what, reload, hasDraft }: { problem: Form<unknown, Values>['problem']; what: string; reload: () => void; hasDraft: boolean }) {
+function NotLoaded({ form: { problem, draft, reload }, texts }: { form: Pick<Form<unknown, Values>, 'problem' | 'draft' | 'reload'>; texts: SaveTexts }) {
   if (problem === 'loading') return <p role="status">{problems.loading}</p>
+  const typed = Object.entries(draft?.mine ?? {})
   return (
-    <div role={problem === 'gone' ? 'status' : 'alert'} className="grid justify-items-start gap-4">
-      {problem === 'gone' ? `Zapisano ${what}, ale tego już nie ma. Ktoś to potem usunął.` : problems[problem]} {hasDraft && 'Twoje niezapisane wpisy czekają w tej przeglądarce.'}
+    <div className="grid justify-items-start gap-4">
+      <p role={problem === 'gone' ? 'status' : 'alert'}>
+        {problem === 'gone' ? `Zapisano ${texts.what}, ale tego już nie ma. Ktoś to potem usunął.` : problems[problem]}
+      </p>
+      {typed.length > 0 && <p>Twoje wpisy są tutaj, możesz je skopiować:</p>}
+      {typed.map(([name, value]) => (
+        <dl key={name} className="w-full">
+          <dt className="text-sm font-medium">{labelOf(texts.labels, name)}</dt>
+          <dd className="wrap-anywhere whitespace-pre-wrap">{shown(texts, name, value)}</dd>
+        </dl>
+      ))}
       <Button type="button" variant="outline" size="lg" onClick={reload}>
         Wczytaj ponownie
       </Button>
@@ -59,7 +69,7 @@ function NotLoaded({ problem, what, reload, hasDraft }: { problem: Form<unknown,
   )
 }
 
-function Badge({ tone, icon, children }: { tone: 'warn' | 'info'; icon: 'clock' | 'info'; children: ReactNode }) {
+function Badge({ tone, icon, children }: { tone: 'warn' | 'info'; icon: 'clock' | 'info' | 'lock'; children: ReactNode }) {
   return (
     <span className={`flex items-center gap-1.5 rounded-md border px-2 py-0.5 text-[0.8125rem] ${colors[tone]}`}>
       <Icon name={icon} />
@@ -107,15 +117,16 @@ function Choice({ label, before, options }: { label: string; before: string; opt
 }
 
 type Choosing = 'auto' | 'open' | 'closed'
-type Clash = Pick<Form<unknown, Values>, 'draft' | 'latest' | 'clashes' | 'choose'>
+type Clash = Pick<Form<unknown, Values>, 'draft' | 'latest' | 'own' | 'clashes' | 'choose'>
 
 const isAsked = ({ status, refusal }: Pick<Form<unknown, Values>, 'status' | 'refusal'>, choice: Choosing) =>
   status === 'clash' && (choice === 'open' || (choice === 'auto' && refusal?.code === 'CHANGED'))
 
-type ClashDialogProps = { form: Clash; texts: SaveTexts; show: (next: Choosing) => void; theirs: string[]; setTheirs: (names: string[]) => void }
+type ClashDialogProps = { form: Clash; texts: SaveTexts; blocked: string | false; show: (next: Choosing) => void; theirs: string[]; setTheirs: (names: string[]) => void }
 
-function ClashDialog({ form, texts, show, theirs, setTheirs }: ClashDialogProps) {
-  const [{ draft, latest, clashes, choose }] = useState(form)
+function ClashDialog({ form, texts, blocked, show, theirs, setTheirs }: ClashDialogProps) {
+  const [{ draft, latest, own, clashes, choose }] = useState(form)
+  const isBlocked = Boolean(blocked) && own.some((name) => !theirs.includes(name))
   const close = () => show('closed')
   return (
     <Dialog
@@ -130,6 +141,7 @@ function ClashDialog({ form, texts, show, theirs, setTheirs }: ClashDialogProps)
           <Button
             type="button"
             className="h-11 px-4"
+            disabled={isBlocked}
             onClick={() => {
               show('auto')
               setTheirs([])
@@ -156,6 +168,7 @@ function ClashDialog({ form, texts, show, theirs, setTheirs }: ClashDialogProps)
           />
         )
       })}
+      {isBlocked && <p role="alert">{blocked}</p>}
     </Dialog>
   )
 }
@@ -324,7 +337,7 @@ function DocumentForm<Doc, V extends Values>({ form, texts, blocked = false, amo
             </CardTitle>
             <CardAction>
               {unsure.has(status) && (
-                <Badge tone="warn" icon="clock">
+                <Badge tone="warn" icon="lock">
                   Pola zablokowane do sprawdzenia
                 </Badge>
               )}
@@ -332,7 +345,7 @@ function DocumentForm<Doc, V extends Values>({ form, texts, blocked = false, amo
           </CardHeader>
           <CardContent>
             {doc === undefined || values === undefined ? (
-              <NotLoaded problem={form.problem} what={texts.what} reload={form.reload} hasDraft={form.draft !== null} />
+              <NotLoaded form={form} texts={texts} />
             ) : (
               <fieldset disabled={locked.has(status)} className="grid gap-6">
                 {children({ doc, field: fieldOf(values) })}
@@ -342,7 +355,7 @@ function DocumentForm<Doc, V extends Values>({ form, texts, blocked = false, amo
         </Card>
       </main>
       {(values || (form.draft?.sent && form.problem !== 'loading')) && <Dock form={form} texts={texts} blocked={blocked} amount={amount} isReady={isReady} />}
-      {isAsked(form, choice) && <ClashDialog form={form} texts={texts} show={setChoice} theirs={theirs} setTheirs={setTheirs} />}
+      {isAsked(form, choice) && <ClashDialog form={form} texts={texts} blocked={blocked} show={setChoice} theirs={theirs} setTheirs={setTheirs} />}
     </form>
   )
 }

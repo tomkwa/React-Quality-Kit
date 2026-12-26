@@ -50,6 +50,7 @@ export async function change(request: APIRequestContext, document: string, { met
 
 async function isUnsure(page: Page, values: unknown[]) {
   await expect(page.getByRole('alert')).toContainText('Nie wiemy, czy udało się zapisać')
+  await expect(page.getByText('Pola zablokowane do sprawdzenia').locator('[data-icon=lock]')).toBeVisible()
   await expect(finish(page)).toBeEnabled()
   expect(await typed(page)).toEqual(values)
   for (const control of await page.locator('form fieldset').locator('input, select, textarea, button').all()) await expect(control).toBeDisabled()
