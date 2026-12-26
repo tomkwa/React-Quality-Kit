@@ -22,6 +22,7 @@ type Create<Doc, V> = Common<Doc> & {
 type Attempt<V> = { version: string | null; id: string; values: V; mine: Values; repeated: boolean }
 
 export type Form<Doc, V extends Values> = {
+  name: string
   doc: Doc | undefined
   values: V | undefined
   problem: 'loading' | 'missing' | 'failed'
@@ -146,6 +147,7 @@ export function useSave<Doc extends { version: string }, V extends Values>(
   }
 
   return {
+    name,
     ...shown,
     ...outcome,
     created: sent || outcome.isSaving ? null : (existing ?? null),

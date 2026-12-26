@@ -106,16 +106,19 @@ function Choice({ label, before, options }: { label: string; before: string; opt
 }
 
 type Choosing = 'auto' | 'open' | 'closed'
-type Clash = Pick<Form<unknown, Values>, 'status' | 'refusal' | 'draft' | 'latest' | 'clashes' | 'choose'>
+type Clash = Pick<Form<unknown, Values>, 'draft' | 'latest' | 'clashes' | 'choose'>
 
-function ClashDialog({ form, labels, choice, show }: { form: Clash; labels: Values; choice: Choosing; show: (next: Choosing) => void }) {
-  const [theirs, setTheirs] = useState<string[]>([])
-  const { status, refusal, draft, latest, clashes, choose } = form
-  const isAsked = choice === 'open' || (choice === 'auto' && refusal?.code === 'CHANGED')
+const isAsked = ({ status, refusal }: Pick<Form<unknown, Values>, 'status' | 'refusal'>, choice: Choosing) =>
+  status === 'clash' && (choice === 'open' || (choice === 'auto' && refusal?.code === 'CHANGED'))
+
+type ClashDialogProps = { form: Clash; labels: Values; show: (next: Choosing) => void; theirs: string[]; setTheirs: (names: string[]) => void }
+
+function ClashDialog({ form, labels, show, theirs, setTheirs }: ClashDialogProps) {
+  const [{ draft, latest, clashes, choose }] = useState(form)
   const close = () => show('closed')
   return (
     <Dialog
-      open={status === 'clash' && isAsked}
+      open
       onClose={close}
       title="Ktoś zmienił to samo pole"
       footer={
@@ -268,9 +271,14 @@ function Dock({ form, texts, blocked = false, amount, isReady }: DockProps) {
   )
 }
 
-export function SaveForm<Doc, V extends Values>({ form, texts, blocked = false, amount, children }: SaveFormProps<Doc, V>) {
+export function SaveForm<Doc, V extends Values>(props: SaveFormProps<Doc, V>) {
+  return <DocumentForm key={props.form.name} {...props} />
+}
+
+function DocumentForm<Doc, V extends Values>({ form, texts, blocked = false, amount, children }: SaveFormProps<Doc, V>) {
   const id = useId()
   const [choice, setChoice] = useState<Choosing>('auto')
+  const [theirs, setTheirs] = useState<string[]>([])
   const { doc, values, status, change } = form
   const isReady = canSend(form, Boolean(blocked))
 
@@ -323,7 +331,7 @@ export function SaveForm<Doc, V extends Values>({ form, texts, blocked = false, 
         </Card>
       </main>
       {values && <Dock form={form} texts={texts} blocked={blocked} amount={amount} isReady={isReady} />}
-      <ClashDialog form={form} labels={texts.labels} choice={choice} show={setChoice} />
+      {isAsked(form, choice) && <ClashDialog form={form} labels={texts.labels} show={setChoice} theirs={theirs} setTheirs={setTheirs} />}
     </form>
   )
 }

@@ -20,8 +20,8 @@ async function openBoxes(page: Page) {
       return undefined
     },
   )
-  const url = new URL('http://mock/boxes/1')
-  const read = () => api('GET', url, undefined)[1] as Box & { version: string }
+  const url = (id: string) => new URL(`http://mock/boxes/${id}`)
+  const read = (id = '1') => api('GET', url(id), undefined)[1] as Box & { version: string }
   let writes = 0
   await page.route('**/api/boxes/*', async (route) => {
     const request = route.request()
@@ -40,9 +40,10 @@ async function openBoxes(page: Page) {
     dialog: page.getByRole('dialog'),
     read,
     writes: () => writes,
-    ania: (change: Partial<Box>) => {
-      const { version, ...box } = read()
-      api('PUT', url, { ...box, ...change }, '', { 'if-match': `"${version}"`, 'idempotency-key': crypto.randomUUID() })
+    other: page.getByRole('button', { name: 'Drugie pudełko' }),
+    ania: (change: Partial<Box>, id = '1') => {
+      const { version, ...box } = read(id)
+      api('PUT', url(id), { ...box, ...change }, '', { 'if-match': `"${version}"`, 'idempotency-key': crypto.randomUUID() })
     },
   }
 }
@@ -86,6 +87,41 @@ test('ktoś zmienił to samo pole: nic się nie zapisuje, dopóki człowiek nie 
   await dialog.getByRole('button', { name: 'Zapisz wybraną wartość' }).click()
   await expect(page.getByText(/^Zapisano zmiany/)).toBeVisible()
   expect(read()).toMatchObject({ name: 'Kubek Ani', price: '42' })
+})
+
+test('dane zmieniły się znowu przy otwartym oknie: nic nie ginie, a okno pyta jeszcze raz', async ({ page }) => {
+  const { price, save, dialog, read, ania } = await openBoxes(page)
+  await price.fill('42')
+  ania({ price: '49' })
+  await save.click()
+  await expect(dialog.getByRole('radio', { name: /Użyj zapisanej wartości.*49/ })).toBeVisible()
+  ania({ price: '99' })
+  const refreshed = page.waitForResponse((response) => response.request().method() === 'GET')
+  await comeBack(page)
+  await refreshed
+  await dialog.getByRole('button', { name: 'Zapisz wybraną wartość' }).click()
+  await expect(dialog.getByRole('radio', { name: /Użyj zapisanej wartości.*99/ })).toBeVisible()
+  await expect(dialog).toContainText('Wcześniej było: 49')
+  expect(read()).toMatchObject({ price: '99' })
+  await dialog.getByRole('button', { name: 'Zapisz wybraną wartość' }).click()
+  await expect(page.getByText(/^Zapisano zmiany/)).toBeVisible()
+  expect(read()).toMatchObject({ price: '42' })
+})
+
+test('wybór w oknie nie przechodzi na inny dokument', async ({ page }) => {
+  const { name, save, dialog, other, ania } = await openBoxes(page)
+  const theirs = dialog.getByRole('radio', { name: /Użyj zapisanej wartości/ })
+  await name.fill('Mój')
+  ania({ name: 'Ani' })
+  await save.click()
+  await theirs.check()
+  await page.keyboard.press('Escape')
+  await other.click()
+  await expect(name).toHaveValue('Kawa')
+  await name.fill('Mój drugi')
+  ania({ name: 'Ani druga' }, '2')
+  await save.click()
+  await expect(dialog.getByRole('radio', { name: /Zostaw moją wartość.*Mój drugi/ })).toBeChecked()
 })
 
 test('wybór samej zapisanej wartości niczego nie wysyła i kasuje szkic', async ({ page }) => {
@@ -176,15 +212,15 @@ test('odmowa reguły mówi, co poprawić, a po poprawce prosi o ponowny zapis', 
 })
 
 test('każdy dokument ma swój szkic i swój komunikat', async ({ page }) => {
-  const { name, save } = await openBoxes(page)
+  const { name, save, other } = await openBoxes(page)
   await name.fill('Kubek 2')
   await save.click()
   await expect(page.getByText(/^Zapisano zmiany/)).toBeVisible()
   await name.fill('Szkic pierwszego')
-  await page.getByRole('button', { name: 'Drugie pudełko' }).click()
+  await other.click()
   await expect(name).toHaveValue('Kawa')
   await expect(page.getByText('Brak niezapisanych zmian')).toBeVisible()
-  await page.getByRole('button', { name: 'Drugie pudełko' }).click()
+  await other.click()
   await expect(name).toHaveValue('Szkic pierwszego')
 })
 
