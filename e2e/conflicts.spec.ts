@@ -85,6 +85,7 @@ test('ktoś zmienił to samo pole: nic się nie zapisuje, dopóki człowiek nie 
   await page.keyboard.press('Escape')
   await expect(dialog).toHaveCount(0)
   await expect(page.getByText('Zapis wstrzymany — wymagany wybór')).toBeVisible()
+  await expect(page.getByRole('button')).toHaveText(['Drugie pudełko', 'Wybierz wartość'])
   await checkScreen(page)
   expect(read()).toMatchObject({ price: '49' })
   await price.press('Enter')
@@ -105,6 +106,8 @@ test('dane zmieniły się znowu przy otwartym oknie: nic nie ginie, a okno pyta 
   const refreshed = page.waitForResponse((response) => response.request().method() === 'GET')
   await comeBack(page)
   await refreshed
+  await page.waitForTimeout(200)
+  await expect(dialog).toContainText('49')
   await dialog.getByRole('button', { name: 'Zapisz wybraną wartość' }).click()
   await expect(dialog.getByRole('radio', { name: /Użyj zapisanej wartości.*99/ })).toBeVisible()
   await expect(dialog).toContainText('Wcześniej było: 49')
@@ -126,7 +129,8 @@ test('wybór w oknie nie przechodzi na inny dokument', async ({ page }) => {
   await expect(name).toHaveValue('Kawa')
   await name.fill('Mój drugi')
   ania({ name: 'Ani druga' }, '2')
-  await save.click()
+  await comeBack(page)
+  await page.getByRole('button', { name: 'Wybierz wartość' }).click()
   await expect(dialog.getByRole('radio', { name: /Zostaw moją wartość.*Mój drugi/ })).toBeChecked()
 })
 
@@ -343,6 +347,18 @@ test('zapis, który niczego nie zmienił, też jest zapisany, choć wersja stoi'
   await expect(page.getByText(/^Zapisano zmiany/)).toBeVisible()
   await expect(name).toHaveValue('Kubek')
   expect(await drafts(page)).toEqual([])
+})
+
+test('„zapisano” znika, gdy ktoś potem zmienił dokument', async ({ page }) => {
+  const { name, price, save, ania } = await openBoxes(page)
+  await name.fill('Mój')
+  await save.click()
+  await expect(page.getByText(/^Zapisano zmiany/)).toBeVisible()
+  ania({ price: '49' })
+  await comeBack(page)
+  await expect(price).toHaveValue('49')
+  await expect(page.getByText(/^Zapisano zmiany/)).toHaveCount(0)
+  await expect(page.getByText('Brak niezapisanych zmian')).toBeVisible()
 })
 
 test('każdy dokument ma swój szkic i swój komunikat', async ({ page }) => {

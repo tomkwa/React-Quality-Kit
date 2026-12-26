@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { subscribe } from 'node:diagnostics_channel'
 import { once } from 'node:events'
 import { createServer, type ServerResponse } from 'node:http'
 import { test, type TestContext } from 'node:test'
@@ -28,23 +29,18 @@ test('an answer in time leaves no timer and no listener behind', async (t) => {
 })
 
 test('an answer that stops half way is given up after 15 seconds', { timeout: 5_000 }, async (t) => {
-  let isStarted = () => {}
-  const started = new Promise<void>((resolve) => {
-    isStarted = resolve
-  })
-  const url = await serve(t, (response) => {
-    response.write('{"a":')
-    isStarted()
+  const url = await serve(t, (response) => response.write('{"a":'))
+  const begun = new Promise<void>((resolve) => {
+    subscribe('undici:request:headers', () => setImmediate(resolve))
   })
   t.mock.timers.enable({ apis: ['setTimeout'] })
-  const answer = fetchInTime(new Request(url))
-  const outcome = assert.rejects(answer, { name: 'AbortError' })
-  await started
+  const outcome = assert.rejects(fetchInTime(new Request(url)), { name: 'AbortError' })
+  await begun
   t.mock.timers.tick(15_000)
   await outcome
 })
 
-test('a request nobody waits for any more is dropped', async (t) => {
+test('a request nobody waits for any more is dropped', { timeout: 5_000 }, async (t) => {
   const reader = new AbortController()
   let isDropped = () => {}
   const dropped = new Promise<void>((resolve) => {

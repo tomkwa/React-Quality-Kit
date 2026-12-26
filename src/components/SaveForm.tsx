@@ -140,7 +140,7 @@ function ClashDialog({ form, texts, blocked, close, theirs, setTheirs, choose }:
         const saved = { title: 'Użyj zapisanej wartości', value: shown(texts, name, latest[name]), meta: 'Zapisał ktoś inny', isChosen: isTheirs, choose: () => setTheirs([...rest, name]) }
         return <Choice key={name} label={labelOf(texts, name)} before={shown(texts, name, draft?.base[name])} options={[mine, saved]} />
       })}
-      {isBlocked && <p role="alert">{blocked}</p>}
+      {isBlocked && <p role="alert" className="text-destructive">{blocked}</p>}
     </Dialog>
   )
 }
@@ -274,7 +274,6 @@ function DocumentForm<Doc, V extends Values>({ form, texts, blocked = false, amo
   }
   const save = (event: FormEvent) => {
     event.preventDefault()
-    if (!isReady) return
     if (status === 'clash') return setChoosing('open')
     settle()
     form.submit()
