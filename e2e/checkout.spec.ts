@@ -54,6 +54,18 @@ test('ORD-05 zajęty numer zamówienia prowadzi tylko do nowego zamówienia', as
   await expect(page.getByRole('button')).toHaveText(['Nowe zamówienie'])
 })
 
+test('ORD-06 bez internetu klient od razu wie, że zamówienie mogło nie dotrzeć', async ({ page, context }) => {
+  await page.goto('/')
+  await page.getByLabel('Cena (zł)').fill('100')
+  await expect(page.getByRole('button', { name: 'Zamów' })).toBeEnabled()
+  await context.setOffline(true)
+  await page.getByRole('button', { name: 'Zamów' }).click()
+  await expect(page.getByRole('alert')).toContainText('Nie wiemy, czy zamówienie dotarło.')
+  await context.setOffline(false)
+  await page.getByRole('button', { name: 'Ponów' }).click()
+  await expect(page.getByText('Zamówienie przyjęte.')).toBeVisible()
+})
+
 test('UI-01 na iPadzie każdy przycisk i pole ma co najmniej 44 px', async ({ page, hasTouch }) => {
   test.skip(!hasTouch, 'Dotyczy ekranów dotykowych.')
   await page.goto('/')
