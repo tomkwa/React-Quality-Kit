@@ -134,6 +134,7 @@ test('filtr ukrył niepewny wiersz: widać, że coś czeka, i da się to dokońc
   await page.getByRole('button', { name: 'Do wysłania' }).click()
   await comeBack(page)
   await expect(row(page, 2)).toHaveCount(0)
+  await expect(unfinished(page)).toBeVisible()
   await checkScreen(page)
   await page.getByRole('button', { name: 'Szczegóły' }).click()
   await expect(ship(row(page, 1))).toBeEnabled()
@@ -364,9 +365,45 @@ test('konflikt przychodzi, gdy człowiek czeka na miejscu, choć wcześniej pisa
   await noteField.fill('Kruche')
   await someoneWrites(page, '/note', { note: 'Pilne' })
   await nameField.fill('Ania B.')
-  await saveNote.click()
+  // Safari on an iPad leaves the focus where it was when a button is touched.
+  await saveNote.dispatchEvent('click', { detail: 1 })
   await expect(dialog).toContainText('Ktoś zmienił to samo pole')
   await checkScreen(page)
+})
+
+test('wybór z zamkniętego okna nie czeka na następny konflikt', async ({ page }) => {
+  await open(page, details)
+  const { noteField, saveNote, dialog } = parts(page)
+  await noteField.fill('Kruche')
+  await someoneWrites(page, '/note', { note: 'Pilne' })
+  await saveNote.click()
+  await dialog.getByRole('radio', { name: /Użyj zapisanej wartości.*Pilne/ }).check()
+  await page.keyboard.press('Escape')
+  await someoneWrites(page, '/note', { note: '' })
+  await comeBack(page)
+  await expect(saveNote).toBeEnabled()
+  await someoneWrites(page, '/note', { note: 'Znowu pilne' })
+  await saveNote.click()
+  await expect(dialog.getByRole('radio', { name: /Zostaw moją wartość.*Kruche/ })).toBeChecked()
+})
+
+test('po odmowie liczy się nowy odczyt, a nie ten, który zaczął się wcześniej', async ({ page }) => {
+  await open(page, details)
+  const { noteField, saveNote, dialog } = parts(page)
+  const [old, late] = [gate(), gate()]
+  await page.route('**/api/trials/parcels/1', async (route) => {
+    const response = await route.fetch({ maxRetries: 3 })
+    old.open()
+    await late.opened
+    await route.fulfill({ response }).catch(() => {})
+  }, { times: 1 })
+  await comeBack(page)
+  await old.opened
+  await noteField.fill('Kruche')
+  await someoneWrites(page, '/note', { note: 'Pilne' })
+  await saveNote.click()
+  await expect(dialog.getByRole('radio', { name: /Użyj zapisanej wartości.*Pilne/ })).toBeVisible()
+  late.open()
 })
 
 test('po zamknięciu okna wyboru zapisuje się wartość wpisana na końcu', async ({ page }) => {
@@ -484,4 +521,28 @@ test('dokumentu z wiersza już nie ma: zapisu nie widać jako gotowego do ponown
   await expect(row(page, 1).getByText('Zapisano wysyłkę, ale tego już nie ma.')).toBeVisible()
   await expect(ship(row(page, 1))).toBeDisabled()
   expect(await drafts(page)).toEqual([])
+})
+
+test('ktoś usunął dokument z wiersza: powód widać w wierszu i nie da się kliknąć znowu', async ({ page }) => {
+  await open(page, list)
+  await page.route('**/api/trials/parcels/1**', (route) => route.fulfill({ status: 404, json: { error: 'NOT_FOUND' } }))
+  await ship(row(page, 1)).click()
+  await expect(row(page, 1).getByRole('status')).toHaveText('Nie ma tu nic do pokazania. Ktoś mógł to usunąć albo adres jest niepełny.')
+  await expect(ship(row(page, 1))).toBeDisabled()
+  await expect(ship(row(page, 2))).toBeEnabled()
+  expect(await drafts(page)).toEqual([])
+})
+
+test('przycisk mówi, czego brakuje, a zapis w innej części od razu go odblokowuje', async ({ page }) => {
+  await page.goto('/e2e/trials/?screen=parcel&id=6')
+  const { address, cityField, saveAddress } = parts(page)
+  await expect(row(page, 6)).toContainText('Najpierw uzupełnij adres')
+  await expect(ship(row(page, 6))).toBeDisabled()
+  await checkScreen(page)
+  await cityField.fill('Gdynia')
+  await saveAddress.click()
+  await isDone(address)
+  await ship(row(page, 6)).click()
+  await isDone(row(page, 6))
+  await expect(undo(row(page, 6))).toBeEnabled()
 })

@@ -187,7 +187,6 @@ const takeClick = (event: MouseEvent<HTMLElement>) => {
 const frames = {
   page: {
     Title: 'h1',
-    head: '',
     form: 'flex min-h-dvh flex-col',
     slot: 'save-bar',
     bar: 'sticky bottom-0 z-10 border-t bg-background shadow-[0_-4px_16px_rgb(0_0_0/5%)]',
@@ -198,7 +197,6 @@ const frames = {
   },
   part: {
     Title: 'h2',
-    head: 'min-h-7',
     form: '@container min-w-0',
     slot: 'save-part-bar',
     bar: 'mx-(--card-spacing) grid grid-rows-[5.5rem_1.25rem_auto] gap-y-1 border-t pt-3 @xl:grid-cols-[1fr_auto] @xl:grid-rows-[5.5rem_1.25rem] @xl:gap-x-4',
@@ -283,7 +281,7 @@ function DocumentForm<Doc, V extends Values>({ form, texts, blocked = false, amo
   const [isChoosing, setIsChoosing] = useState(false)
   const [theirs, setTheirs] = useState<string[]>([])
   const { status } = form
-  const { Title, head } = frames[frame]
+  const { Title } = frames[frame]
   const isPart = frame === 'part'
   const ask = () => {
     const { activeElement, body } = document
@@ -311,7 +309,7 @@ function DocumentForm<Doc, V extends Values>({ form, texts, blocked = false, amo
   const dock = canAct(form) && <Dock form={form} texts={texts} blocked={blocked} amount={amount} isReady={canSend(form, Boolean(blocked))} frame={frame} />
   const card = (
     <Card>
-      <CardHeader className={head}>
+      <CardHeader>
         <CardTitle>
           <Title id={formId}>{texts.title}</Title>
         </CardTitle>

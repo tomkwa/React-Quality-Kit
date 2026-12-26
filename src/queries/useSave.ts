@@ -66,7 +66,7 @@ const nothing: Values = {}
 const mostResends = 5
 
 const isBehind = (version: string, { variables, data, error }: Save<{ version: string }, unknown>) =>
-  variables?.version === version && (data ? data.version !== version : isApiError(error, 404, 410, 412))
+  variables?.version === version && (data ? data.version !== version : isApiError(error, 404, 412))
 const newest = <Doc extends { version: string }>(loaded: Doc | undefined, read: Doc | null | undefined, saves: Save<Doc, unknown>[]) =>
   loaded && (read === undefined || !saves.some((save) => isBehind(loaded.version, save))) ? loaded : read
 

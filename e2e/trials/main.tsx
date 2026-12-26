@@ -148,7 +148,7 @@ const parcel = (id: string) => ({
 const put = (id: string, what: string, header: object, body: object) => trials.PUT(`/trials/parcels/{id}/${what}`, { params: { path: { id }, header }, body })
 
 // A row gives the document it already has. Without it the button loads its own.
-function SentButton({ id, row }: { id: string; row?: Parcel }) {
+function SentButton({ id, row, blocked = false }: { id: string; row?: Parcel; blocked?: string | false }) {
   const form = useSave({
     ...parcel(id),
     loaded: row,
@@ -157,7 +157,7 @@ function SentButton({ id, row }: { id: string; row?: Parcel }) {
     fields: ({ isSent }) => ({ done: isSent ? 'yes' : 'no' }),
     send: ({ done }, header) => put(id, 'sent', header, { isSent: done === 'yes' }),
   })
-  return <SaveButton form={form} texts={{ title: `Paczka ${id}`, what: 'wysyłkę', submit: 'Oznacz jako wysłane', done: 'Wysłane', undo: 'Cofnij', refusals: { NO_CITY: 'Brakuje miasta. Uzupełnij adres.' } }} />
+  return <SaveButton form={form} blocked={blocked} texts={{ title: `Paczka ${id}`, what: 'wysyłkę', submit: 'Oznacz jako wysłane', done: 'Wysłane', undo: 'Cofnij', refusals: { NO_CITY: 'Brakuje miasta. Uzupełnij adres.' } }} />
 }
 
 const filters: Record<string, { name: string; fits: (parcel: Parcel) => boolean }> = {
@@ -214,7 +214,7 @@ function ParcelParts() {
       </Button>
       <Card>
         <CardContent>
-          <SentButton id={id} />
+          <SentButton id={id} blocked={address.doc?.city === '' && 'Najpierw uzupełnij adres'} />
         </CardContent>
       </Card>
       <SaveSection form={note} texts={noteTexts}>
