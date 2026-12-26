@@ -206,6 +206,7 @@ function ParcelParts() {
   const { id = '1' } = useAddress()
   const note = useSave({ ...parcel(id), action: 'note', fields: ({ note }) => ({ note }), send: (body, header) => put(id, 'note', header, body) })
   const address = useSave({ ...parcel(id), action: 'address', fields: ({ name, city }) => ({ name, city }), send: (body, header) => put(id, 'address', header, body) })
+  const noCity = address.values?.city === '' && 'Podaj miasto'
   return (
     <main className="mx-auto grid max-w-3xl gap-6 p-6">
       <Button variant="outline" onClick={() => history.push(addressOf({ screen: 'parcels' }))}>
@@ -219,11 +220,11 @@ function ParcelParts() {
       <SaveSection form={note} texts={noteTexts}>
         {({ field }) => field('note', (control) => <Input {...control} />)}
       </SaveSection>
-      <SaveSection form={address} texts={addressTexts} blocked={address.values?.city === '' && 'Podaj miasto'}>
+      <SaveSection form={address} texts={addressTexts} blocked={noCity}>
         {({ field }) => (
           <>
             {field('name', (control) => <Input {...control} />)}
-            {field('city', (control) => <Input {...control} />)}
+            {field('city', (control) => <Input {...control} />, { error: noCity })}
           </>
         )}
       </SaveSection>

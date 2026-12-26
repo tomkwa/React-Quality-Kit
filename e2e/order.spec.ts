@@ -255,3 +255,17 @@ test('ORD-26 zmiana osoby kasuje też szkic, który żył tylko w tej karcie', a
   }, '/src/integrations/drafts.ts')
   await expect(note).toHaveValue('')
 })
+
+test('ORD-27 niezapisaną notatkę widać na innym ekranie i jednym przyciskiem można do niej wrócić', async ({ page }) => {
+  const { screen } = await newOrder(page.request)
+  await page.goto(screen)
+  await page.getByLabel('Notatka').fill('Zadzwonić')
+  await expect(page.getByRole('button', { name: /^Niezapisany tekst/ })).toHaveCount(0)
+  await page.goto('/')
+  await expect(page.getByLabel('Cena (zł)')).toBeVisible()
+  await checkScreen(page)
+  await page.getByRole('button', { name: 'Niezapisany tekst · 1' }).click()
+  await page.getByRole('dialog').getByRole('button', { name: 'Przejdź' }).click()
+  await expect(page).toHaveURL(screen)
+  await expect(page.getByLabel('Notatka')).toHaveValue('Zadzwonić')
+})
