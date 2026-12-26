@@ -49,7 +49,7 @@ function NotLoaded({ form: { problem, draft, reload }, texts }: Part) {
 type Note = { tone: 'warn' | 'info'; icon: 'clock' | 'info' | 'lock'; text: string }
 
 const Badge = ({ tone, icon, text }: Note) => (
-  <span className={`flex items-center gap-1.5 rounded-md border px-2 py-0.5 text-[0.8125rem] in-data-[slot=save-part]:block in-data-[slot=save-part]:truncate [&_svg]:inline ${colors[tone]}`}>
+  <span className={`flex items-center gap-1.5 rounded-md border px-2 py-0.5 text-[0.8125rem] in-data-[slot=save-part]:block in-data-[slot=save-part]:truncate in-data-[slot=save-part]:[&_svg]:mr-1.5 in-data-[slot=save-part]:[&_svg]:inline ${colors[tone]}`}>
     <Icon name={icon} />
     {text}
   </span>

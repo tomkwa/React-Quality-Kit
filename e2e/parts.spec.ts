@@ -546,3 +546,16 @@ test('przycisk mówi, czego brakuje, a zapis w innej części od razu go odbloko
   await isDone(row(page, 6))
   await expect(undo(row(page, 6))).toBeEnabled()
 })
+
+test('co czeka w drugiej karcie, widać od razu, i znika, gdy tam zapisano', async ({ page, context }) => {
+  await open(page, list)
+  const second = await context.newPage()
+  await open(second, details)
+  const { note, noteField, saveNote } = parts(second)
+  await noteField.fill('Kruche')
+  await expect(unfinished(page, 'Niezapisany tekst · 1')).toBeVisible()
+  await checkScreen(page)
+  await saveNote.click()
+  await isDone(note)
+  await expect(page.getByRole('button', { name: /^Niezapisany tekst/ })).toHaveCount(0)
+})
