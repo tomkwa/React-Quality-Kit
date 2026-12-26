@@ -66,7 +66,7 @@ test('ORD-04 po błędzie wyceny klient może policzyć cenę jeszcze raz', asyn
   await expect(order(page)).toBeEnabled()
 })
 
-test('ORD-05 zajęty numer zamówienia prowadzi tylko do nowego zamówienia', async ({ page }) => {
+test('ORD-05 zajęty numer zamówienia prowadzi tylko do nowego zamówienia', async ({ page, context }) => {
   await page.goto('/')
   await price(page).fill('100')
   await expect(order(page)).toBeEnabled()
@@ -75,6 +75,15 @@ test('ORD-05 zajęty numer zamówienia prowadzi tylko do nowego zamówienia', as
   await order(page).click()
   await expect(page.getByRole('alert')).toContainText('Nowej ceny nie zapisano, zacznij nowe. Faktura na 50,00 zł.')
   await expect(page.getByRole('button')).toHaveText(['Nowe zamówienie'])
+  await expect.poll(() => drafts(page)).toEqual([])
+  const address = page.url()
+  await page.reload()
+  await expect(page.getByRole('status')).toContainText('Pod tym numerem jest już zamówienie.')
+  await expect(page.getByText('Zamówienie przyjęte')).toHaveCount(0)
+  const later = await context.newPage()
+  await later.goto('/')
+  await expect(price(later)).toHaveValue('')
+  expect(later.url()).not.toBe(address)
 })
 
 test('ORD-07 nie da się zamówić, gdy cena do zapłaty jeszcze się liczy', async ({ page }) => {
@@ -125,6 +134,23 @@ test('ORD-14 szkic z polami, których formularz już nie ma, nie zatrzymuje stro
   await page.goto(`/checkout/${old}`)
   await expect(price(page)).toHaveValue('')
   await expect.poll(() => drafts(page)).toEqual([])
+})
+
+test('ORD-15 „przyjęte” widać tylko przy zamówieniu, które powstało z tego formularza', async ({ page }) => {
+  await page.goto('/')
+  await price(page).fill('100')
+  await order(page).click()
+  await expect(page.getByRole('heading')).toHaveText('Zamówienie przyjęte')
+  const orderId = page.url().split('/').at(-1)
+  await page.getByRole('link', { name: 'Zobacz zamówienie' }).click()
+  await page.getByLabel('Notatka').fill('Niezapisana')
+  await page.goBack()
+  await expect(page.getByRole('heading')).toHaveText('Zamówienie przyjęte')
+  await page.goto(`/checkout/${orderId}`)
+  await expect(page.getByRole('heading')).toHaveText('To zamówienie już jest')
+  await expect(page.getByRole('status')).toContainText('Faktura na 100,00 zł.')
+  await page.getByRole('button', { name: 'Nowe zamówienie' }).click()
+  await expect(price(page)).toHaveValue('')
 })
 
 test('UI-01 na iPadzie każdy przycisk i pole ma co najmniej 44 px', async ({ page, hasTouch }) => {

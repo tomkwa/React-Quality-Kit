@@ -43,18 +43,26 @@ function Due({ quote }: { quote: ReturnType<typeof useQuote> }) {
   )
 }
 
-function Placed({ order, isTaken, startNew }: { order: Order; isTaken: boolean; startNew: () => void }) {
+const outcomes = {
+  placed: { title: 'Zamówienie przyjęte', text: 'Zamówienie przyjęte.' },
+  taken: { title: 'To zamówienie już było', text: 'Pod tym numerem jest już zamówienie z inną ceną. Nowej ceny nie zapisano, zacznij nowe.' },
+  found: { title: 'To zamówienie już jest', text: 'Pod tym numerem jest już zamówienie. Żeby zamówić coś innego, zacznij nowe.' },
+}
+
+function Existing({ order, form: { refusal, status }, startNew }: { order: Order; form: ReturnType<typeof useNewOrder>; startNew: () => void }) {
+  const outcome = refusal?.code === 'ORDER_CONFLICT' ? 'taken' : status === 'saved' ? 'placed' : 'found'
+  const { title, text } = outcomes[outcome]
   return (
     <main className="mx-auto max-w-3xl p-6">
       <Card>
         <CardHeader>
           <CardTitle>
-            <h1>{isTaken ? 'To zamówienie już było' : 'Zamówienie przyjęte'}</h1>
+            <h1>{title}</h1>
           </CardTitle>
         </CardHeader>
         <CardContent className="grid justify-items-start gap-6">
-          <p role={isTaken ? 'alert' : 'status'}>
-            {isTaken ? 'Pod tym numerem jest już zamówienie z inną ceną. Nowej ceny nie zapisano, zacznij nowe.' : 'Zamówienie przyjęte.'} {invoiceText(order)}
+          <p role={outcome === 'taken' ? 'alert' : 'status'}>
+            {text} {invoiceText(order)}
           </p>
           <Link to="/orders/$orderId" params={{ orderId: order.orderId }} className="flex min-h-11 items-center underline underline-offset-4">
             Zobacz zamówienie
@@ -81,7 +89,7 @@ export function Checkout({ orderId }: { orderId: string }) {
     navigate({ to: '/checkout/$orderId', params: { orderId: crypto.randomUUID() } }).catch(reportError)
   }
 
-  if (form.created) return <Placed order={form.created} isTaken={form.refusal?.code === 'ORDER_CONFLICT'} startNew={startNew} />
+  if (form.created) return <Existing order={form.created} form={form} startNew={startNew} />
   return (
     <SaveForm
       form={form}

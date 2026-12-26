@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { useIsMutating, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useMutation, useMutationState, useQuery, useQueryClient, type MutationState } from '@tanstack/react-query'
 import { compare, edit, isNotSaved, merge, pick, statusOf, trim, type Draft, type Refusal, type Status, type Values } from '@/domain/draft'
 import { readDraft, useDraft, writeDraft } from '@/integrations/drafts'
 import { answer, ApiError } from './api'
@@ -66,13 +66,13 @@ function useDocument<Doc extends { version: string }, V>(save: Change<Doc, V> | 
   return { version, problem, doc, existing: null, fields: doc ? save.fields(doc) : undefined } as const
 }
 
-function useAttempt<Doc, V extends Values>(save: Change<Doc, V> | Create<Doc, V>, name: string, queryKey: string[]) {
+function useAttempt<Doc extends { version: string }, V extends Values>(save: Change<Doc, V> | Create<Doc, V>, name: string, queryKey: string[], version: string | null) {
   const client = useQueryClient()
   const mutationKey = ['save', name]
-  const isSavingAnywhere = useIsMutating({ mutationKey }) > 0
+  const last = useMutationState<MutationState<Doc, Error, Attempt<V>>>({ filters: { mutationKey } }).at(-1)
   const isWaiting = (id: string) => readDraft(name)?.sent?.id === id
 
-  const mutation = useMutation({
+  const { mutate } = useMutation({
     mutationKey,
     mutationFn: ({ version, id, values }: Attempt<V>) => {
       const header = { 'Idempotency-Key': id }
@@ -91,17 +91,20 @@ function useAttempt<Doc, V extends Values>(save: Change<Doc, V> | Create<Doc, V>
       await client.invalidateQueries({ queryKey })
     },
   })
-  const { variables: attempt, error } = mutation
+  const { status, variables: attempt, error = null, data, submittedAt = 0 } = last ?? {}
   return {
     isRepeated: attempt?.repeated === true,
-    isSaving: mutation.isPending || isSavingAnywhere,
-    isSaved: mutation.isSuccess,
-    savedAt: mutation.submittedAt,
+    isSaving: status === 'pending',
+    isSaved: status === 'success' && data?.version === version,
+    savedAt: submittedAt,
     refusal: refusalOf(error, attempt),
     isLoggedOut: error instanceof ApiError && error.status === 401,
     isBusy: () => client.isMutating({ mutationKey }) > 0,
-    start: mutation.mutate,
-    forget: mutation.reset,
+    start: mutate,
+    forget: () => {
+      const cache = client.getMutationCache()
+      for (const old of cache.findAll({ mutationKey })) cache.remove(old)
+    },
   }
 }
 
@@ -116,8 +119,8 @@ export function useSave<Doc extends { version: string }, V extends Values>(
   const [openedAt] = useState(() => Date.now())
   const [discarded, setDiscarded] = useState('')
   const { existing, version, fields, ...shown } = useDocument(save, queryKey)
-  const { isBusy, start, forget, ...outcome } = useAttempt(save, name, queryKey)
-  const draft = useDraft(name, (stored) => (fields ? trim(stored, fields) : stored))
+  const { isBusy, start, forget, ...outcome } = useAttempt(save, name, queryKey, version)
+  const draft = useDraft(name, (stored) => (fields ? trim(stored, existing ? nothing : fields) : stored))
   const latest = fields ?? nothing
   const { mine, base, sent } = draft ?? { mine: nothing, base: latest, sent: null }
   const { own, clashes, others } = compare({ base, mine }, latest)
