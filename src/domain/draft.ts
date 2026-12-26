@@ -25,7 +25,8 @@ export function edit(draft: Draft | null, version: string | null, fields: Values
   return { version: seen, base: start, mine: next, sent: null, at }
 }
 
-export function compare({ base, mine }: Pick<Draft, 'base' | 'mine'>, fields: Values) {
+export function compare(draft: Pick<Draft, 'base' | 'mine'> | null, fields: Values) {
+  const { base, mine } = draft ?? { base: fields, mine: {} }
   const theirs = differing(fields, merge(fields, base))
   const own = differing(merge(fields, mine), fields)
   return { own, clashes: own.filter((name) => theirs.includes(name)), others: theirs.filter((name) => !own.includes(name)) }

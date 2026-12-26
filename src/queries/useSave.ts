@@ -53,7 +53,6 @@ const missingAsNull = (error: unknown) => {
   if (isApiError(error, 404)) return null
   throw error
 }
-const isTransient = (error: Error) => !(error instanceof ApiError) || error.status >= 500
 const refusalOf = (error: Error | null, attempt: { mine: Values; repeated: boolean } | undefined) =>
   error instanceof ApiError && attempt && isNotSaved(error, attempt.repeated) ? { status: error.status, code: error.code, mine: attempt.mine } : null
 const isWhole = <V extends Values>(values: Values, base: Values): values is V => Object.keys(base).every((field) => Object.hasOwn(values, field))
@@ -64,7 +63,7 @@ function useDocument<Doc extends { version: string }, V>(save: Change<Doc, V> | 
   const { data: doc, isPending } = useQuery({
     queryKey,
     queryFn: ({ signal }) => answer(load(signal)).catch(missingAsNull),
-    retry: (count, error) => isTransient(error) && count < 3,
+    retry: (count, error) => count < 3 && !(error instanceof ApiError && error.status < 500),
   })
   const problem = isPending ? 'loading' : doc === null ? 'missing' : 'failed'
   const version = doc ? doc.version : null
@@ -143,8 +142,7 @@ export function useSave<Doc extends { version: string }, V extends Values>(
   const { isBusy, send, forget, ...outcome } = useAttempt(save, name, queryKey, version, fields)
   const draft = useDraft(name, (stored) => (fields ? trim(stored, existing ? nothing : fields) : stored))
   const latest = fields ?? nothing
-  const { mine, base } = draft ?? { mine: nothing, base: latest }
-  const { own, clashes, others } = compare({ base, mine }, latest)
+  const changes = compare(draft, latest)
   const isLocked = outcome.isSaving || Boolean(draft?.sent)
   const isGone = outcome.failure === 410
 
@@ -157,6 +155,7 @@ export function useSave<Doc extends { version: string }, V extends Values>(
     setDiscarded(name)
     reload()
   }
+  const sendOwn = (names: string[]) => send(pick(draft?.mine ?? nothing, names))
   return {
     name,
     ...shown,
@@ -172,18 +171,16 @@ export function useSave<Doc extends { version: string }, V extends Values>(
     draft,
     isOnlyHere: isOnlyHere(name),
     latest,
-    own,
-    clashes,
-    others,
+    ...changes,
     change: (field, value) => {
       const now = readDraft(name)
       setDiscarded('')
       if (fields && !isBusy() && !now?.sent) writeDraft(name, edit(now, version, fields, field, value, Date.now()))
     },
-    submit: () => send(pick(mine, own)),
+    submit: () => sendOwn(changes.own),
     choose: (theirs) => {
-      const chosen = own.filter((field) => !theirs.includes(field))
-      if (chosen.length > 0) send(pick(mine, chosen))
+      const chosen = changes.own.filter((field) => !theirs.includes(field))
+      if (chosen.length > 0) sendOwn(chosen)
       else discard()
     },
     discard,

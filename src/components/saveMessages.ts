@@ -12,21 +12,21 @@ export type SaveTexts<Field extends string = string> = {
   refusals?: Record<string, string>
 }
 
-type State = Omit<Form<unknown, Values>, 'change'>
+export type State = Omit<Form<unknown, Values>, 'change'>
 type About = { form: State; texts: SaveTexts; amount: string | undefined; submit: string; once: string }
 type Tone = 'quiet' | 'good' | 'warn' | 'info' | 'error'
-type Message = { tone: Tone; line: string; icon?: 'check' | 'clock' | 'spinner'; title?: string; text?: string; action?: string }
+type Message = { tone: Tone; line: string; icon?: 'check' | 'clock' | 'spinner'; role?: 'status' | 'alert'; title?: string; text?: string; action?: string }
 
 const isShort = (text: string) => text.length <= 40 && !text.includes('\n')
 
-export const shown = ({ show }: Pick<SaveTexts, 'show'>, field: string, value = '') => (show?.[field] ? show[field](value) : value) || 'puste'
+export const shown = ({ show }: SaveTexts, field: string, value = '') => (show?.[field] ? show[field](value) : value) || 'puste'
 
-export function changeOf({ draft, latest }: Pick<State, 'draft' | 'latest'>, texts: Pick<SaveTexts, 'show'>, field: string) {
+export function changeOf({ draft, latest }: State, texts: SaveTexts, field: string) {
   const [before, now] = [shown(texts, field, draft?.base[field]), shown(texts, field, latest[field])]
-  return isShort(before) && isShort(now) ? `${before} → ${now}` : null
+  return isShort(before) && isShort(now) ? `: ${before} → ${now}` : ''
 }
 
-export const labelOf = (labels: Values, field: string) => labels[field] ?? field
+export const labelOf = ({ labels }: SaveTexts, field: string) => labels[field] ?? field
 
 const reasons: Record<number, string> = {
   401: 'Jeszcze nie zapisano. Dane są na ekranie — zaloguj się, żeby dokończyć.',
@@ -48,10 +48,7 @@ const refused = ({ form: { refusal }, texts }: About): Message => ({
 })
 
 function others({ form, texts }: About): Message {
-  const list = form.others.map((field) => {
-    const change = changeOf(form, texts, field)
-    return change ? `${labelOf(texts.labels, field)}: ${change}` : labelOf(texts.labels, field)
-  })
+  const list = form.others.map((field) => labelOf(texts, field) + changeOf(form, texts, field))
   return {
     tone: 'info',
     title: list.length > 0 ? 'Ktoś zmienił inne pole' : 'Dane zmieniły się w międzyczasie',
@@ -80,6 +77,7 @@ const messages: Record<Status, (about: About) => Message> = {
     return {
       tone: 'warn',
       icon: 'clock',
+      role: 'status',
       title: 'Przywróciliśmy niezapisane zmiany',
       text: `To Twoje wpisy z ${when}. Nie są jeszcze zapisane — zapisz je albo odrzuć.`,
       line: `Niezapisane zmiany · ${when}`,
@@ -110,6 +108,7 @@ const messages: Record<Status, (about: About) => Message> = {
   corrected: ({ submit }) => ({
     tone: 'info',
     icon: 'check',
+    role: 'status',
     title: 'Poprawione, zapisz ponownie',
     text: `Kliknij „${submit}”, żeby dokończyć.`,
     line: 'Zmiany czekają na zapis',
@@ -118,7 +117,7 @@ const messages: Record<Status, (about: About) => Message> = {
   clash: ({ form, texts }) => ({
     tone: 'warn',
     title: 'Zapis wstrzymany — wybierz wartość',
-    text: `Ktoś zmienił to samo pole: ${form.clashes.map((field) => labelOf(texts.labels, field)).join(', ')}. Twoja zmiana nie jest zapisana.`,
+    text: `Ktoś zmienił to samo pole: ${form.clashes.map((field) => labelOf(texts, field)).join(', ')}. Twoja zmiana nie jest zapisana.`,
     line: 'Zapis wstrzymany — wymagany wybór',
     action: 'Wybierz wartość',
   }),
