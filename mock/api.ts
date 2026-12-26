@@ -75,14 +75,14 @@ export function createApi<State>(contract: any, createState: () => State, answer
     }
 
     const read = (document: string) => respond('GET', new URL(document, url), undefined, name)
+    const readSaved = (document: string): Answer => {
+      const now = read(document)
+      return now[0] === 404 ? [410, { error: 'GONE' }] : now
+    }
     const id = String(headers['idempotency-key'])
     const content = JSON.stringify([method, pathname, headers['if-match'], body])
     const earlier = session.saves.get(id)
-    if (earlier) {
-      if (earlier.content !== content) return [409, { error: 'SAVE_ID_REUSED' }]
-      const now = read(earlier.document)
-      return now[0] === 404 ? [410, { error: 'GONE' }] : now
-    }
+    if (earlier) return earlier.content === content ? readSaved(earlier.document) : [409, { error: 'SAVE_ID_REUSED' }]
     const document = documentOf(path, pathname, body)
     if (path.includes('{')) {
       const seen = read(document)
@@ -95,6 +95,6 @@ export function createApi<State>(contract: any, createState: () => State, answer
     if (!isDeepStrictEqual(state, session.state)) session.accepted.set(document, (session.accepted.get(document) ?? 0) + 1)
     session.state = state
     session.saves.set(id, { content, document })
-    return read(document)
+    return readSaved(document)
   }
 }

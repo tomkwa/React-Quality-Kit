@@ -40,7 +40,7 @@ const problems = {
   loading: () => 'Wczytuję…',
   missing: () => 'Nie ma tu nic do pokazania. Ktoś mógł to usunąć albo adres jest niepełny.',
   failed: () => 'Nie udało się wczytać danych.',
-  gone: (what: string) => `Zapisano ${what}, ale tego już nie ma. Ktoś to potem usunął.`,
+  gone: (what: string) => `Zapisano ${what}, ale tego już nie ma.`,
 }
 
 const Action = (props: ComponentProps<typeof Button>) => <Button type="button" variant="outline" className="h-11 px-4" {...props} />

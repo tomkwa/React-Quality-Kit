@@ -75,17 +75,15 @@ test('a refused write leaves no trace, even when its handler already changed som
   assert.deepEqual(api('GET', url('/boxes/7'), undefined), [200, { total: 1, version: '0.0' }])
 })
 
-test('a repeat of a save whose document was removed later says that it is gone', () => {
-  let isRemoved = false
+test('a save that removes its document, and its repeat, say that it is gone', () => {
   const api = createApi(box, () => ({ total: 1 }), (route, { state }) => {
-    if (route.startsWith('GET')) return isRemoved ? undefined : state
-    state.total += 1
+    if (route.startsWith('GET')) return state.total > 0 ? state : undefined
+    state.total -= 1
     return undefined
   })
-  const more = () => api('POST', new URL('/boxes/7/more', 'http://mock'), {}, '', { 'if-match': '"0.0"', 'idempotency-key': 'k' })
-  assert.equal(more()[0], 200)
-  isRemoved = true
-  assert.deepEqual(more(), [410, { error: 'GONE' }])
+  const last = () => api('POST', new URL('/boxes/7/more', 'http://mock'), {}, '', { 'if-match': '"0.0"', 'idempotency-key': 'k' })
+  assert.deepEqual(last(), [410, { error: 'GONE' }])
+  assert.deepEqual(last(), [410, { error: 'GONE' }])
 })
 
 test('a handler that breaks the contract is reported, not shown', () => {

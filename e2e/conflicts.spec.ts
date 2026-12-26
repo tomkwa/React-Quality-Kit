@@ -321,6 +321,30 @@ test('zapis się udał, ale ktoś potem usunął dokument: człowiek dowiaduje s
   await expect(missing).toBeVisible()
 })
 
+test('dokumentu nie ma już zaraz po pierwszym wysłaniu: zapis się udał i człowiek to wie', async ({ page }) => {
+  const { name, save, remove } = await openBoxes(page)
+  await answerSaves(page, (route) => {
+    remove()
+    return refuse(410, 'GONE')(route)
+  })
+  await name.fill('Mój')
+  await save.click()
+  await expect(page.getByText('Zapisano zmiany, ale tego już nie ma.')).toBeVisible()
+  await expect(page.getByRole('alert')).toHaveCount(0)
+  expect(await drafts(page)).toEqual([])
+  await checkScreen(page)
+})
+
+test('zapis, który niczego nie zmienił, też jest zapisany, choć wersja stoi', async ({ page }) => {
+  const { name, save, read } = await openBoxes(page)
+  await answerSaves(page, (route) => route.fulfill({ json: read() }))
+  await name.fill('Kubek ')
+  await save.click()
+  await expect(page.getByText(/^Zapisano zmiany/)).toBeVisible()
+  await expect(name).toHaveValue('Kubek')
+  expect(await drafts(page)).toEqual([])
+})
+
 test('każdy dokument ma swój szkic i swój komunikat', async ({ page }) => {
   const { name, save, other } = await openBoxes(page)
   await name.fill('Kubek 2')
