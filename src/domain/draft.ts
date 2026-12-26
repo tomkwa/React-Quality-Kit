@@ -59,18 +59,21 @@ type Situation = {
   isSaved: boolean
   isDiscarded: boolean
   openedAt: number
+  isPart?: boolean
+  isAction?: boolean
 }
 
 const needsOtherData = new Set([400, 409, 413])
-const isSame = (values: Values, others: Values) => differing(values, others).length + differing(others, values).length === 0
+export const isSame = (values: Values, others: Values) => differing(values, others).length + differing(others, values).length === 0
+export const isEmpty = (values: Values) => Object.keys(values).length === 0
 
 export const hasReason = (refusal: Refusal | null): refusal is Refusal => refusal !== null && refusal.status !== 412
 
-function statusOfOthers(draft: Draft, { version, fields, refusal }: Situation) {
+function statusOfOthers(draft: Draft, { version, fields, refusal, isPart }: Situation) {
   if (draft.version === version) return null
   const { clashes, others } = compare(draft, fields)
   if (clashes.length > 0) return 'clash'
-  return others.length > 0 || !hasReason(refusal) ? 'other' : null
+  return others.length > 0 || !(isPart || hasReason(refusal)) ? 'other' : null
 }
 
 function statusOfDraft(draft: Draft, situation: Situation) {
@@ -82,8 +85,10 @@ function statusOfDraft(draft: Draft, situation: Situation) {
   return needsOtherData.has(refusal.status) && !isSame(draft.mine, refusal.mine) ? 'corrected' : 'refused'
 }
 
-function statusWithoutDraft({ refusal, isSaved, isDiscarded }: Situation) {
-  if (refusal && isSame(refusal.mine, {})) return 'refused'
+const isTaken = ({ status, mine }: Refusal, fields: Values) => status === 412 && !isEmpty(mine) && isSame(merge(fields, mine), fields)
+
+function statusWithoutDraft({ refusal, isSaved, isDiscarded, isAction, fields }: Situation) {
+  if (refusal && (isAction || isEmpty(refusal.mine))) return isTaken(refusal, fields) ? 'taken' : 'refused'
   if (isDiscarded) return 'discarded'
   return isSaved ? 'saved' : 'clean'
 }

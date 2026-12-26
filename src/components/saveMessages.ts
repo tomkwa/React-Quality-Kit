@@ -28,6 +28,14 @@ export function changeOf({ draft, latest }: State, texts: SaveTexts, field: stri
 
 export const labelOf = ({ labels }: SaveTexts, field: string) => labels[field] ?? field
 
+const problems = {
+  loading: () => 'Wczytuję…',
+  missing: () => 'Nie ma tu nic do pokazania. Ktoś mógł to usunąć albo adres jest niepełny.',
+  failed: () => 'Nie udało się wczytać danych.',
+  gone: (what: string) => `Zapisano ${what}, ale tego już nie ma.`,
+}
+export const problemOf = (problem: State['problem'], { what }: Pick<SaveTexts, 'what'>) => problems[problem](what)
+
 const reasons: Record<number, string> = {
   401: 'Jeszcze nie zapisano. Dane są na ekranie — zaloguj się, żeby dokończyć.',
   403: 'Nie masz prawa tego zapisać. Twoje wpisy zostały na ekranie.',
@@ -105,6 +113,7 @@ const messages: Record<Status, (about: About) => Message> = {
     line: `Zapisano ${texts.what} · ${timeOf(form.savedAt)}.${form.isRepeated ? ' Tylko raz.' : ''}`,
   }),
   refused,
+  taken: () => ({ tone: 'info', role: 'status', title: 'Ktoś inny już to zrobił', text: 'Widzisz już aktualny stan. Nic więcej nie trzeba robić.', line: 'Ktoś inny już to zrobił' }),
   corrected: ({ submit }) => ({
     tone: 'info',
     icon: 'check',

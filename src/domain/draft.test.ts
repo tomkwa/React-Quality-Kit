@@ -87,3 +87,25 @@ test('one status at a time, the unsure one first', () => {
 test('an action without fields still says that it was refused', () => {
   assert.equal(statusOf({ ...situation, fields: {}, refusal: { status: 409, code: 'X', mine: {} } }), 'refused')
 })
+
+test('a part of a screen minds only its own fields', () => {
+  const draft = typed('price', '42')
+  assert.ok(draft)
+  const part = { ...situation, draft, version: 'v2', isPart: true }
+  const refusal = { status: 409, code: 'X', mine: { price: '42' } }
+  assert.equal(statusOf(part), 'edited')
+  assert.equal(statusOf({ ...part, openedAt: 11 }), 'restored')
+  assert.equal(statusOf({ ...part, refusal }), 'refused')
+  assert.equal(statusOf({ ...part, fields: { ...fields, name: 'Ani' } }), 'other')
+  assert.equal(statusOf({ ...part, fields: { ...fields, price: '49' } }), 'clash')
+})
+
+test('a refused action says when someone else has already done the same', () => {
+  const refusal = { status: 412, code: 'CHANGED', mine: { done: 'yes' } }
+  const action = { ...situation, isAction: true, fields: { done: 'yes' }, refusal }
+  assert.equal(statusOf(action), 'taken')
+  assert.equal(statusOf({ ...action, fields: { done: 'no' } }), 'refused')
+  assert.equal(statusOf({ ...action, refusal: { ...refusal, status: 409 } }), 'refused')
+  assert.equal(statusOf({ ...action, refusal: { ...refusal, mine: {} } }), 'refused')
+  assert.equal(statusOf({ ...action, isAction: false }), 'clean')
+})
