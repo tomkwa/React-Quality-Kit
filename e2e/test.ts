@@ -53,11 +53,10 @@ export const test = base.extend<{ quiet: void }>({
   quiet: [
     async ({ context }, use, info) => {
       const errors: string[] = []
-      context.on('weberror', (error) => errors.push(error.error().message))
-      context.on('console', (message) => {
-        // The browser itself reports refused and broken requests. The scenario asserts what the person sees then.
-        if (message.type() === 'error' && !/^Failed to load resource|due to access control checks\.$/.test(message.text())) errors.push(message.text())
-      })
+      // The browser itself reports refused and broken requests, WebKit now and then as an error of the page. The scenario asserts what the person sees then.
+      const report = (text: string) => /^Failed to load resource|due to access control checks\.$/.test(text) || errors.push(text)
+      context.on('weberror', (error) => report(error.error().message))
+      context.on('console', (message) => message.type() === 'error' && report(message.text()))
       await use()
       expect(errors).toEqual([])
       if (info.status === info.expectedStatus) for (const page of context.pages()) await checkScreen(page)
