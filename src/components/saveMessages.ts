@@ -27,7 +27,10 @@ export const labelOf = (labels: Values, field: string) => labels[field] ?? field
 
 const reasons: Record<number, string> = {
   401: 'Jeszcze nie zapisano. Dane są na ekranie — zaloguj się, żeby dokończyć.',
+  403: 'Nie masz prawa tego zapisać. Twoje wpisy zostały na ekranie.',
   412: 'Dane zmieniły się, odkąd je widzisz. Sprawdź je i zapisz ponownie.',
+  413: 'Wpisano za dużo naraz. Skróć treść i zapisz ponownie.',
+  415: 'Nie udało się przyjąć tych danych. Odśwież stronę, Twoje wpisy wrócą, i zapisz ponownie.',
   429: 'Za dużo prób naraz. Odczekaj chwilę i zapisz ponownie.',
 }
 
@@ -53,6 +56,11 @@ function others({ form, texts }: About): Message {
     line: 'Sprawdź dane i zapisz swoją zmianę',
     action: 'Zapisz moją zmianę',
   }
+}
+
+const obstacles: Record<number, string> = {
+  401: 'Wygasło logowanie. Zaloguj się i kliknij',
+  403: 'Nie masz teraz prawa tego sprawdzić. Poproś o dostęp i kliknij',
 }
 
 const onlyHere = 'Nie odświeżaj ani nie zamykaj tej karty: przeglądarka nie może tego zapamiętać.'
@@ -86,9 +94,7 @@ const messages: Record<Status, (about: About) => Message> = {
   unknown: ({ form, texts, amount, once }) => ({
     tone: 'warn',
     title: `Nie wiemy, czy udało się zapisać ${texts.what}`,
-    text: form.isLoggedOut
-      ? `Wygasło logowanie. Zaloguj się i kliknij „Sprawdź i dokończ” — ${once}.`
-      : `Nie dostaliśmy odpowiedzi. Kliknij „Sprawdź i dokończ” — ${once}.`,
+    text: `${obstacles[form.failure ?? 0] ?? 'Nie dostaliśmy odpowiedzi. Kliknij'} „Sprawdź i dokończ” — ${once}.`,
     line: amount ? `Brak potwierdzenia · ${amount}` : 'Brak potwierdzenia',
     action: 'Sprawdź i dokończ',
   }),

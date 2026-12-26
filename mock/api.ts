@@ -78,7 +78,11 @@ export function createApi<State>(contract: any, createState: () => State, answer
     const id = String(headers['idempotency-key'])
     const content = JSON.stringify([method, pathname, headers['if-match'], body])
     const earlier = session.saves.get(id)
-    if (earlier) return earlier.content === content ? read(earlier.document) : [409, { error: 'SAVE_ID_REUSED' }]
+    if (earlier) {
+      if (earlier.content !== content) return [409, { error: 'SAVE_ID_REUSED' }]
+      const now = read(earlier.document)
+      return now[0] === 404 ? [410, { error: 'GONE' }] : now
+    }
     const document = documentOf(path, pathname, body)
     if (path.includes('{')) {
       const seen = read(document)

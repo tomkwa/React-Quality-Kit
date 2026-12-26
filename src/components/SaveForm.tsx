@@ -46,11 +46,11 @@ const problems = {
   failed: 'Nie udało się wczytać danych.',
 }
 
-function NotLoaded({ problem, reload, hasDraft }: { problem: keyof typeof problems; reload: () => void; hasDraft: boolean }) {
+function NotLoaded({ problem, what, reload, hasDraft }: { problem: Form<unknown, Values>['problem']; what: string; reload: () => void; hasDraft: boolean }) {
   if (problem === 'loading') return <p role="status">{problems.loading}</p>
   return (
-    <div role="alert" className="grid justify-items-start gap-4">
-      {problems[problem]} {hasDraft && 'Twoje niezapisane wpisy czekają w tej przeglądarce.'}
+    <div role={problem === 'gone' ? 'status' : 'alert'} className="grid justify-items-start gap-4">
+      {problem === 'gone' ? `Zapisano ${what}, ale tego już nie ma. Ktoś to potem usunął.` : problems[problem]} {hasDraft && 'Twoje niezapisane wpisy czekają w tej przeglądarce.'}
       <Button type="button" variant="outline" size="lg" onClick={reload}>
         Wczytaj ponownie
       </Button>
@@ -321,7 +321,7 @@ function DocumentForm<Doc, V extends Values>({ form, texts, blocked = false, amo
           </CardHeader>
           <CardContent>
             {doc === undefined || values === undefined ? (
-              <NotLoaded problem={form.problem} reload={form.reload} hasDraft={form.draft !== null} />
+              <NotLoaded problem={form.problem} what={texts.what} reload={form.reload} hasDraft={form.draft !== null} />
             ) : (
               <fieldset disabled={locked.has(status)} className="grid gap-6">
                 {children({ doc, field: fieldOf(values) })}
@@ -330,7 +330,7 @@ function DocumentForm<Doc, V extends Values>({ form, texts, blocked = false, amo
           </CardContent>
         </Card>
       </main>
-      {values && <Dock form={form} texts={texts} blocked={blocked} amount={amount} isReady={isReady} />}
+      {(values || (form.draft?.sent && form.problem !== 'loading')) && <Dock form={form} texts={texts} blocked={blocked} amount={amount} isReady={isReady} />}
       {isAsked(form, choice) && <ClashDialog form={form} labels={texts.labels} show={setChoice} theirs={theirs} setTheirs={setTheirs} />}
     </form>
   )

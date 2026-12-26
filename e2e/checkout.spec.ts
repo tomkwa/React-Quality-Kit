@@ -153,6 +153,18 @@ test('ORD-15 „przyjęte” widać tylko przy zamówieniu, które powstało z t
   await expect(price(page)).toHaveValue('')
 })
 
+test('ORD-18 zamówienie przyjęte, a potem usunięte: ekran mówi jedno i drugie i pozwala zacząć od nowa', async ({ page }) => {
+  await page.goto('/')
+  await onSave(page, (route, turn) => (turn === 1 ? route.abort() : route.fulfill({ status: 410, json: { error: 'GONE' } })))
+  await price(page).fill('100')
+  await order(page).click()
+  await page.getByRole('button', { name: 'Sprawdź i dokończ' }).click()
+  await expect(page.getByText('Zapisano zamówienie, ale tego już nie ma.')).toBeVisible()
+  expect(await drafts(page)).toEqual([])
+  await page.getByRole('button', { name: 'Wczytaj ponownie' }).click()
+  await expect(price(page)).toHaveValue('')
+})
+
 test('UI-01 na iPadzie każdy przycisk i pole ma co najmniej 44 px', async ({ page, hasTouch }) => {
   test.skip(!hasTouch, 'Dotyczy ekranów dotykowych.')
   await page.goto('/')

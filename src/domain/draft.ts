@@ -13,6 +13,8 @@ export function merge<V extends Values>(fields: V, stored: Values): V {
   return { ...fields, ...Object.fromEntries(known) }
 }
 
+export const shownValues = <V extends Values>(fields: V, draft: Draft | null) => merge(fields, draft?.sent?.values ?? draft?.mine ?? {})
+
 const differing = (values: Values, others: Values) => Object.keys(values).filter((name) => values[name] !== others[name])
 
 export function edit(draft: Draft | null, version: string | null, fields: Values, name: string, value: string, at: number): Draft | null {
@@ -38,10 +40,11 @@ export function trim(draft: Draft, fields: Values): Draft | null {
 }
 
 const neverSaved = new Set([400, 404, 409, 412])
-const neverSavedAtFirst = new Set([401, 429])
+const neverRead = new Set([413, 415])
+const neverSavedAtFirst = new Set([401, 403, 429])
 
 export const isNotSaved = ({ status, code }: { status: number; code: string }, repeated: boolean) =>
-  (neverSaved.has(status) && code !== 'UNKNOWN') || (neverSavedAtFirst.has(status) && !repeated)
+  (neverSaved.has(status) && code !== 'UNKNOWN') || neverRead.has(status) || (neverSavedAtFirst.has(status) && !repeated)
 
 export type Refusal = { status: number; code: string; mine: Values }
 
@@ -57,6 +60,7 @@ type Situation = {
   openedAt: number
 }
 
+const needsOtherData = new Set([400, 409, 413])
 const isSame = (values: Values, others: Values) => differing(values, others).length + differing(others, values).length === 0
 
 export const hasReason = (refusal: Refusal | null): refusal is Refusal => refusal !== null && refusal.status !== 412
@@ -74,8 +78,7 @@ function statusOfDraft(draft: Draft, situation: Situation) {
   const others = statusOfOthers(draft, situation)
   if (others) return others
   if (!refusal) return draft.at < openedAt ? 'restored' : 'edited'
-  const needsOtherData = refusal.status === 400 || refusal.status === 409
-  return needsOtherData && !isSame(draft.mine, refusal.mine) ? 'corrected' : 'refused'
+  return needsOtherData.has(refusal.status) && !isSame(draft.mine, refusal.mine) ? 'corrected' : 'refused'
 }
 
 function statusWithoutDraft({ refusal, isSaved, isDiscarded }: Situation) {

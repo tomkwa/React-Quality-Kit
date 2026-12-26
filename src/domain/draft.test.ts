@@ -55,10 +55,11 @@ test('a draft keeps only what still differs from the document, and a sent one st
 })
 
 test('nothing was saved only after the answers the API promises', () => {
-  const after = (repeated: boolean) => [400, 401, 403, 404, 409, 412, 429, 500, 503].filter((status) => isNotSaved({ status, code: 'X' }, repeated))
-  assert.deepEqual(after(false), [400, 401, 404, 409, 412, 429])
-  assert.deepEqual(after(true), [400, 404, 409, 412])
+  const after = (repeated: boolean) => [400, 401, 403, 404, 409, 410, 412, 413, 415, 429, 500, 503].filter((status) => isNotSaved({ status, code: 'X' }, repeated))
+  assert.deepEqual(after(false), [400, 401, 403, 404, 409, 412, 413, 415, 429])
+  assert.deepEqual(after(true), [400, 404, 409, 412, 413, 415])
   assert.equal(isNotSaved({ status: 404, code: 'UNKNOWN' }, true), false)
+  assert.equal(isNotSaved({ status: 413, code: 'UNKNOWN' }, true), true)
 })
 
 test('one status at a time, the unsure one first', () => {

@@ -1,6 +1,6 @@
-import type { Page } from '@playwright/test'
+import type { Page, Route } from '@playwright/test'
 import { createApi } from '../mock/api.ts'
-import { comeBack } from './accidents.ts'
+import { comeBack, drafts, onSave } from './accidents.ts'
 import { checkScreen, expect, test } from './test.ts'
 
 const text = { type: 'string' }
@@ -10,11 +10,12 @@ const contract = { paths: { '/boxes/{id}': { get: { responses }, put: { response
 type Box = { name: string; price: string }
 
 async function openBoxes(page: Page) {
+  const removed = new Set<string>()
   const api = createApi(
     contract,
     () => new Map<string, Box>([['1', { name: 'Kubek', price: '45' }], ['2', { name: 'Kawa', price: '52' }]]),
     (route, { params: { id = '' }, body, state }) => {
-      if (route.startsWith('GET')) return state.get(id)
+      if (route.startsWith('GET')) return removed.has(id) ? undefined : state.get(id)
       if (Number(body.price) < 10) return 'TOO_CHEAP'
       state.set(id, body)
       return undefined
@@ -23,11 +24,14 @@ async function openBoxes(page: Page) {
   const url = (id: string) => new URL(`http://mock/boxes/${id}`)
   const read = (id = '1') => api('GET', url(id), undefined)[1] as Box & { version: string }
   let writes = 0
+  let isLost = false
   await page.route('**/api/boxes/*', async (route) => {
     const request = route.request()
     if (request.method() === 'PUT') writes += 1
     const [status, json] = api(request.method(), new URL(request.url().replace('/api', '')), request.postDataJSON(), '', request.headers())
-    await route.fulfill({ status, json })
+    if (request.method() === 'GET' || !isLost) return route.fulfill({ status, json })
+    isLost = false
+    await route.abort()
   })
   await page.goto('/e2e/two-fields/')
   await expect(page.getByLabel('Nazwa')).toHaveValue('Kubek')
@@ -40,6 +44,8 @@ async function openBoxes(page: Page) {
     dialog: page.getByRole('dialog'),
     read,
     writes: () => writes,
+    remove: () => removed.add('1'),
+    loseNextAnswer: () => (isLost = true),
     other: page.getByRole('button', { name: 'Drugie pudełko' }),
     ania: (change: Partial<Box>, id = '1') => {
       const { version, ...box } = read(id)
@@ -238,6 +244,67 @@ test('odmowa po cudzej zmianie: człowiek zawsze widzi powód', async ({ page })
   await expect(alert).toContainText('Zapis wstrzymany')
   await expect(alert).toContainText('Najniższa cena to 10.')
   await expect(dialog).toHaveCount(0)
+})
+
+const finish = (page: Page) => page.getByRole('button', { name: 'Sprawdź i dokończ' })
+const answerSaves = (page: Page, ...answers: ((route: Route) => Promise<unknown>)[]) => onSave(page, (route, turn) => (answers[turn - 1] ?? ((last: Route) => last.fallback()))(route))
+const lose = (route: Route) => route.abort()
+const refuse = (status: number, error?: string) => (route: Route) => route.fulfill(error ? { status, json: { error } } : { status, body: '<html>' })
+
+test('brak prawa: przy pierwszym wysłaniu nic nie zapisano, przy powtórce dalej nie wiemy', async ({ page }) => {
+  const { name, save, alert, read } = await openBoxes(page)
+  await answerSaves(page, refuse(403, 'FORBIDDEN'), lose, refuse(403, 'FORBIDDEN'))
+  await name.fill('Mój')
+  await save.click()
+  await expect(alert).toContainText('Nie masz prawa tego zapisać.')
+  await expect(name).toHaveValue('Mój')
+  await expect(name).toBeEnabled()
+  await checkScreen(page)
+  await save.click()
+  await expect(alert).toContainText('Nie dostaliśmy odpowiedzi.')
+  await finish(page).click()
+  await expect(alert).toContainText('Nie masz teraz prawa tego sprawdzić.')
+  await expect(name).toBeDisabled()
+  await finish(page).click()
+  await expect(page.getByText(/^Zapisano zmiany/)).toBeVisible()
+  expect(read()).toMatchObject({ name: 'Mój' })
+})
+
+test('za duża treść i zły format znaczą „nie zapisano” także przy powtórce, więc człowiek nie utknie', async ({ page }) => {
+  const { name, save, alert } = await openBoxes(page)
+  await answerSaves(page, lose, refuse(413), lose, refuse(415, 'UNSUPPORTED_MEDIA_TYPE'))
+  await name.fill('Za długie')
+  await save.click()
+  await finish(page).click()
+  await expect(alert).toContainText('Skróć treść i zapisz ponownie.')
+  await name.fill('Krótkie')
+  await expect(page.getByText('Poprawione, zapisz ponownie')).toBeVisible()
+  await save.click()
+  await finish(page).click()
+  await expect(alert).toContainText('Odśwież stronę, Twoje wpisy wrócą')
+  await page.reload()
+  await expect(name).toHaveValue('Krótkie')
+  await save.click()
+  await expect(page.getByText(/^Zapisano zmiany/)).toBeVisible()
+})
+
+test('zapis się udał, ale ktoś potem usunął dokument: człowiek dowiaduje się jednego i drugiego', async ({ page }) => {
+  const { name, save, remove, loseNextAnswer } = await openBoxes(page)
+  const missing = page.getByText('Nie ma tu nic do pokazania.')
+  loseNextAnswer()
+  await name.fill('Mój')
+  await save.click()
+  await expect(finish(page)).toBeVisible()
+  remove()
+  await page.reload()
+  await expect(missing).toBeVisible()
+  await expect(page.getByText('Nie wiemy, czy udało się zapisać zmiany')).toBeVisible()
+  await finish(page).click()
+  await expect(page.getByRole('status')).toContainText('Zapisano zmiany, ale tego już nie ma.')
+  await checkScreen(page)
+  expect(await drafts(page)).toEqual([])
+  await page.getByRole('button', { name: 'Wczytaj ponownie' }).click()
+  await expect(missing).toBeVisible()
 })
 
 test('każdy dokument ma swój szkic i swój komunikat', async ({ page }) => {
