@@ -26,7 +26,7 @@ Ekran wyceny i zakupu działa pod `http://localhost:5173` na atrapie API. Po zak
 
 ### Nowy zapis
 
-Każdy zapis idzie przez wspólny formularz. Pilnuje on numeru zapisu, wersji, szkicu w przeglądarce, podwójnego kliknięcia, zgubionej odpowiedzi i cudzych zmian. Autor funkcji podaje, jak wczytać dokument, jakie są pola, co wysłać i jak nazwać odmowy. Wzór to `src/features/OrderNote.tsx` z `useOrderNote` w `src/queries/orders.ts`, a testy wypadków uruchamia jedno wywołanie `accidents(...)` w `e2e/order.spec.ts`. Kroki są w [AGENTS.md](AGENTS.md).
+Każdy zapis idzie przez wspólny formularz. Pilnuje on numeru zapisu, wersji, szkicu w przeglądarce, podwójnego kliknięcia, zgubionej odpowiedzi i cudzych zmian. Autor funkcji podaje, jak wczytać dokument, jakie są pola, co wysłać i jak nazwać odmowy. Wzór to `src/features/OrderNote.tsx` z `useOrderNote` w `src/queries/orders.ts`, a testy wypadków uruchamia jedno wywołanie `accidents(...)` w `e2e/order.spec.ts`. Ten sam zapis ma trzy kształty: cały ekran (`SaveForm`), część ekranu (`SaveSection`) i czynność jednym kliknięciem, także w wierszu listy (`SaveButton`). Zapis, którego nie widać na ekranie, pokazuje mały przycisk `Unfinished`. Kroki są w [AGENTS.md](AGENTS.md).
 
 Makieta to brudnopis ze zmyślonymi danymi w `tmp/`. Do niczego nie jest podłączona i znika po zbudowaniu funkcji.
 

@@ -5,19 +5,31 @@ Applies to this application's React and TypeScript source under `src/`. Follow t
 ## API and fake API
 
 - `contract/openapi.json` is the only description of the API. After changing it run `npm run api:types`. Never edit `src/queries/api.gen.ts` or `src/routeTree.gen.ts` by hand.
-- `npm run dev` uses the fake API in `mock/handlers.ts`. `mock/api.ts` keeps the agreement by itself: it checks every request and answer against the contract, numbers saves, compares versions and undoes a refused save. A handler is a `case` named like the contract, such as `'PATCH /orders/{orderId}'`. It gets `params`, `query`, `body` and `state`. A read returns the data without `version`. A write changes `state` and returns nothing, or returns the code of the rule that refused it, such as `'TOO_MANY'`. Keep fake data in `createState`: every browser test starts with its own copy. `API_URL=http://127.0.0.1:3000 npm run dev` uses a real one.
+- `npm run dev` uses the fake API in `mock/handlers.ts`. `mock/api.ts` keeps the agreement by itself: it checks every request and answer against the contract, numbers saves, compares versions and undoes a refused save. A handler is a `case` named like the contract, such as `'PATCH /orders/{orderId}'`. It gets `params`, `query`, `body` and `state`. A read returns the data without `version`, a list adds `versionOf('/orders/7')` to each document in it. A write changes `state` and returns nothing, or returns the code of the rule that refused it, such as `'TOO_MANY'`. Keep fake data in `createState`: every browser test starts with its own copy. `API_URL=http://127.0.0.1:3000 npm run dev` uses a real one.
 - Without a connection every request fails at once and the screen says so. `networkMode: 'always'` in `src/main.tsx` does that. The TanStack default waits in silence.
 - `api` throws `ApiError` on every refusal, and `answer(api.GET(...))` gives the data. There is no `error` to check.
 - A mockup is a throwaway draft with invented data in `tmp/`. It is connected to nothing, its code is never copied, and it is deleted once the feature is built.
 
 ## Every save goes through the shared form
 
-`useSave` and `SaveForm` own the save number, the version, the draft in the browser, the double click, the lost answer, the repeat, other people's changes and all the messages. Never write these again in a feature. Copy `src/features/OrderNote.tsx` for a change or an action on an existing document, and `src/features/Checkout.tsx` for creating one.
+`useSave` and the three shapes below own the save number, the version, the draft in the browser, the double click, the lost answer, the repeat, other people's changes and all the messages. Never write these again in a feature. Copy `src/features/OrderNote.tsx` for a change or an action on an existing document, and `src/features/Checkout.tsx` for creating one. `e2e/trials/main.tsx` shows the rest.
+
+- `<SaveForm>` is the whole screen, with its own `<main>` and a bar at the bottom.
+- `<SaveSection>` takes the same `form` and `texts` and is one part of a screen. Use as many as you need, also for one document. It minds only its own `fields`, so put there all that must not change unseen.
+- `<SaveButton>` is one click and its undo, in a row or on a screen. `fields` has to give `done`. A row passes the document from the list as `loaded`, with its `version`, and then loads nothing itself. A saved row should stay in a filtered list until the filter changes, or the next row jumps under the finger.
+```tsx
+const form = useSave({
+  ...order(row.orderId), action: 'sent', isAction: true, loaded: row,
+  fields: ({ isSent }) => ({ done: isSent ? 'yes' : 'no' }),
+  send: ({ done }, header) => api.PUT('/orders/{orderId}/sent', { params: { path: { orderId: row.orderId }, header }, body: { isSent: done === 'yes' } }),
+})
+return <SaveButton form={form} texts={{ title: 'Zamówienie 7', what: 'wysyłkę', submit: 'Oznacz jako wysłane', done: 'Wysłane', undo: 'Cofnij' }} />
+```
 
 1. **Contract.** A write requires the header `Idempotency-Key`. With a parameter in its path it also requires `If-Match`. Reads and writes return the whole document with `version`. A route that writes nothing says why in `x-writes-nothing`. `node quality/run.mjs contract` checks this.
 2. **`src/queries/`.** Call `useSave({ document, action, load, fields, send })`. `document` is the address of the document and `action` names this form, together they name the draft. `fields` turns the document into texts to edit. `send` gets the texts and the header, and must build the request from them alone. A new document adds `creates: true`, takes its ID from the page address and shows `form.created` once it exists. Only `form.status === 'saved'` means that this form made it. An action that nothing is typed for adds `isAction: true`, and `fields` says what the click sends.
-3. **`src/features/`.** Render `<SaveForm form texts>` and draw every input with `field(name, (control) => <Input {...control} />)`. `texts.what` is the saved thing in the accusative (`notatkę`), `texts.refusals` explains each rule code. `blocked` says why saving is not possible yet, `amount` is the money at stake. A field that is not text gets `set` as the second argument, `texts.show` says how a person reads its value, and `{ isGroup: true }` names a list of checkboxes. `e2e/trials/main.tsx` shows a refund, an action and such fields.
-4. **`e2e/`.** Call `accidents(...)` once with how to open, fill and save the screen, as in `e2e/order.spec.ts`. An action leaves out `fill`. It runs every accident in Chromium and WebKit and checks the effect in the fake API. Test only your own rules yourself.
+3. **`src/features/`.** Render one of the shapes with `form` and `texts`, and draw every input with `field(name, (control) => <Input {...control} />)`. `texts.what` is the saved thing in the accusative (`notatkę`), `texts.refusals` explains each rule code. `blocked` says why saving is not possible yet, `amount` is the money at stake. A field that is not text gets `set` as the second argument, `texts.show` says how a person reads its value, and `{ isGroup: true }` names a list of checkboxes. In `src/routes/__root.tsx` add one line that says where an unfinished save can be finished: an address, or the `SaveButton` itself.
+4. **`e2e/`.** Call `accidents(...)` once with how to open, fill and save the screen, as in `e2e/order.spec.ts`. An action leaves out `fill`, a section adds `part` and a button `row`, both with the title. It runs every accident in Chromium and WebKit and checks the effect in the fake API. Test only your own rules yourself.
 
 After signing in, call `openDrafts(personId)`. It deletes the drafts of the previous person. The template has no sign-in, so `src/main.tsx` passes an empty one.
 
