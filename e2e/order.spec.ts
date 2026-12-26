@@ -38,7 +38,7 @@ test('ORD-12 szkice znikają po 7 dniach i przy zmianie osoby', async ({ page })
   await page.goto(mine.screen)
   await page.evaluate(
     ([current, forgotten]) => {
-      const draft = (note: string, days: number) => JSON.stringify({ version: '1.1', base: { note: '' }, mine: { note }, sent: null, at: Date.now() - days * 86_400_000 })
+      const draft = (note: string, days: number) => JSON.stringify({ version: '1.0', base: { note: '' }, mine: { note }, sent: null, at: Date.now() - days * 86_400_000 })
       localStorage.setItem(`draft::${current}/note`, draft('wczorajsza', 6.9))
       localStorage.setItem(`draft::${forgotten}/note`, draft('stara', 7.1))
       localStorage.setItem(`draft:kasia:${current}/note`, draft('cudza', 0))

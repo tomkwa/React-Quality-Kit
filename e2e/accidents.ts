@@ -56,14 +56,14 @@ async function isUnsure(page: Page, values: string[]) {
   await checkScreen(page)
 }
 
-// Every accident a save can have, on the screen of one feature. The effect is checked in the fake API.
+// Every accident a save can have, on the screen of one feature. The effect is checked by reading the document back, so API_URL runs the same scenarios on the real API.
 export function accidents(name: string, { open, fill, submit, saved, done = /^Zapisano /, someoneElse }: Screen) {
   const button = (page: Page) => page.getByRole('button', { name: submit })
 
   async function start(page: Page) {
     const { screen, document } = await open(page.request)
     const read = async () => (await page.request.get(`/api${document}`, { maxRetries })).json()
-    const count = async () => Number(((await read()).version ?? '1.0').split('.')[1])
+    const count = async () => Number(((await read()).version ?? '0.0').split('.')[0])
     const before = await count()
     const visit = async (tab: Page) => {
       await tab.goto(screen)

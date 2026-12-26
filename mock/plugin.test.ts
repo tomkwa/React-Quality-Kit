@@ -5,7 +5,7 @@ import { createApi } from './api.ts'
 import { respond } from './plugin.ts'
 
 const order = { orderId: 'a', amountCents: 101, discountPct: 50 }
-const saved = { orderId: 'a', amountCents: 51, note: '', invoice: 'issued', version: '1.1' }
+const saved = { orderId: 'a', amountCents: 51, note: '', invoice: 'issued', version: '1.0' }
 
 const send = (method: string, path: string, body?: unknown, session?: string, headers: object = {}) =>
   respond(method, new URL(path, 'http://mock'), body, session, { 'idempotency-key': randomUUID(), ...headers })
@@ -40,24 +40,24 @@ test('a write needs its number, and a change also the version', () => {
   assert.equal(send('POST', '/orders', order, 'headers', { 'idempotency-key': '7' })[0], 400)
   assert.equal(send('POST', '/orders', order, 'headers')[0], 200)
   assert.equal(send('PUT', '/orders/a/note', { note: 'x' }, 'headers')[0], 400)
-  assert.equal(send('PUT', '/orders/a/note', { note: 'x' }, 'headers', { 'if-match': '1.1' })[0], 400)
+  assert.equal(send('PUT', '/orders/a/note', { note: 'x' }, 'headers', { 'if-match': '1.0' })[0], 400)
 })
 
 test('a repeated save happens once and shows the document as it is now', () => {
   const key = randomUUID()
   send('POST', '/orders', order, 'repeat')
-  assert.deepEqual(note('repeat', 'one', '1.1', key), [200, { ...saved, note: 'one', version: '1.2' }])
-  assert.equal(note('repeat', 'two', '1.2')[0], 200)
-  assert.deepEqual(note('repeat', 'one', '1.1', key), [200, { ...saved, note: 'two', version: '1.3' }])
-  assert.deepEqual(note('repeat', 'other', '1.1', key), [409, { error: 'SAVE_ID_REUSED' }])
+  assert.deepEqual(note('repeat', 'one', '1.0', key), [200, { ...saved, note: 'one', version: '2.0' }])
+  assert.equal(note('repeat', 'two', '2.0')[0], 200)
+  assert.deepEqual(note('repeat', 'one', '1.0', key), [200, { ...saved, note: 'two', version: '3.0' }])
+  assert.deepEqual(note('repeat', 'other', '1.0', key), [409, { error: 'SAVE_ID_REUSED' }])
 })
 
 test('an old version and a missing document change nothing', () => {
   send('POST', '/orders', order, 'old')
-  assert.equal(note('old', 'one', '1.1')[0], 200)
-  assert.deepEqual(note('old', 'two', '1.1'), [412, { error: 'CHANGED' }])
-  assert.deepEqual(send('GET', '/orders/a', undefined, 'old'), [200, { ...saved, note: 'one', version: '1.2' }])
-  assert.deepEqual(note('nobody', 'x', '1.0'), [404, { error: 'NOT_FOUND' }])
+  assert.equal(note('old', 'one', '1.0')[0], 200)
+  assert.deepEqual(note('old', 'two', '1.0'), [412, { error: 'CHANGED' }])
+  assert.deepEqual(send('GET', '/orders/a', undefined, 'old'), [200, { ...saved, note: 'one', version: '2.0' }])
+  assert.deepEqual(note('nobody', 'x', '0.0'), [404, { error: 'NOT_FOUND' }])
 })
 
 const schema = { type: 'object', required: ['total', 'version'], additionalProperties: false, properties: { total: { type: 'integer' }, version: { type: 'string' } } }
@@ -71,8 +71,8 @@ test('a refused write leaves no trace, even when its handler already changed som
     return 'TOO_MANY'
   })
   const url = (path: string) => new URL(path, 'http://mock')
-  assert.deepEqual(api('POST', url('/boxes/7/more'), {}, '', { 'if-match': '"1.0"', 'idempotency-key': 'k' }), [409, { error: 'TOO_MANY' }])
-  assert.deepEqual(api('GET', url('/boxes/7'), undefined), [200, { total: 1, version: '1.0' }])
+  assert.deepEqual(api('POST', url('/boxes/7/more'), {}, '', { 'if-match': '"0.0"', 'idempotency-key': 'k' }), [409, { error: 'TOO_MANY' }])
+  assert.deepEqual(api('GET', url('/boxes/7'), undefined), [200, { total: 1, version: '0.0' }])
 })
 
 test('a handler that breaks the contract is reported, not shown', () => {

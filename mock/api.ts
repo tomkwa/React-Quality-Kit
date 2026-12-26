@@ -8,7 +8,7 @@ export type Request<State> = { params: Record<string, string>; query: URLSearchP
 const pointer = (keys: string[]) => keys.map((key) => '/' + encodeURIComponent(key.replaceAll('~', '~0').replaceAll('/', '~1'))).join('')
 const json = ['content', 'application/json', 'schema']
 
-// Keeps the agreement with the real API. The version of a document is 1.<number of saves that changed it>. A handler only says what a read shows and what a write changes:
+// Keeps the agreement with the real API. Like there, the first number of a version counts the saves that changed the document. A handler only says what a read shows and what a write changes:
 // a write returns nothing when it is done, or the code of the rule that refused it.
 export function createApi<State>(contract: any, createState: () => State, answer: (route: string, request: Request<State>) => object | string | undefined) {
   const ajv = new Ajv2020({ strict: false }).addSchema(contract, 'api')
@@ -67,7 +67,7 @@ export function createApi<State>(contract: any, createState: () => State, answer
     if (!isValid(found, query, headers, body)) return [400, { error: 'INVALID_REQUEST' }]
     const { path, operation, params } = found
     const run = (state: State) => answer(`${method} ${path}`, { params, query, body, state })
-    const versionOf = (document: string) => `1.${session.accepted.get(document) ?? 0}`
+    const versionOf = (document: string) => `${session.accepted.get(document) ?? 0}.0`
 
     if (method === 'GET' || operation['x-writes-nothing']) {
       const data = run(session.state)
