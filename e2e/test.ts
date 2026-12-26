@@ -3,6 +3,9 @@ import { expect, test as base } from '@playwright/test'
 export { expect }
 
 export const test = base.extend<{ quiet: void }>({
+  extraHTTPHeaders: async ({}, use, { testId, retry, repeatEachIndex }) => {
+    await use({ 'x-mock-session': `${testId}-${retry}-${repeatEachIndex}` })
+  },
   quiet: [
     async ({ page }, use) => {
       const errors: string[] = []

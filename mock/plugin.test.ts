@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { respond } from './plugin.ts'
 
-const send = (method: string, path: string, body: unknown) => respond(method, new URL(path, 'http://mock'), body)
+const send = (method: string, path: string, body: unknown, session?: string) => respond(method, new URL(path, 'http://mock'), body, session)
 
 const order = { orderId: 'a', amountCents: 101, discountPct: 50 }
 
@@ -17,4 +17,9 @@ test('the fake API refuses what the contract refuses', () => {
     assert.equal(send('POST', '/orders', wrong)[0], 400, JSON.stringify(wrong))
   }
   assert.equal(send('GET', '/orders', null)[0], 404)
+})
+
+test('two sessions never see each other', () => {
+  assert.equal(send('POST', '/orders', order, 'one')[0], 200)
+  assert.equal(send('POST', '/orders', { ...order, amountCents: 102 }, 'two')[0], 200)
 })
