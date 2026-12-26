@@ -1,4 +1,4 @@
-import { useSyncExternalStore } from 'react'
+import { useEffect, useSyncExternalStore } from 'react'
 import type { Draft, Values } from '@/domain/draft'
 
 const root = 'draft:'
@@ -64,7 +64,16 @@ function subscribe(listener: () => void) {
   }
 }
 
-export const useDraft = (name: string) => parse(useSyncExternalStore(subscribe, () => read(name)))
+export function useDraft(name: string, trim: (draft: Draft) => Draft | null) {
+  const text = useSyncExternalStore(subscribe, () => read(name))
+  const stored = parse(text)
+  const draft = stored && trim(stored)
+  const isOutdated = draft !== stored
+  useEffect(() => {
+    if (isOutdated && read(name) === text) writeDraft(name, draft)
+  }, [draft, isOutdated, name, text])
+  return draft
+}
 
 function storedKeys() {
   try {
@@ -74,8 +83,12 @@ function storedKeys() {
   }
 }
 
-export const draftNames = () =>
-  [...onlyHere.keys(), ...storedKeys()].filter((key) => key.startsWith(mine)).map((key) => key.slice(mine.length))
+export const allDrafts = () =>
+  [...onlyHere.keys(), ...storedKeys()].flatMap((key) => {
+    const name = key.slice(mine.length)
+    const draft = key.startsWith(mine) && readDraft(name)
+    return draft ? [{ name, draft }] : []
+  })
 
 export function openDrafts(person: string) {
   mine = `${root}${encodeURIComponent(person)}:`

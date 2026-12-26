@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import type { Page } from '@playwright/test'
-import { accidents, onSave } from './accidents.ts'
+import { accidents, drafts, onSave } from './accidents.ts'
 import { expect, test } from './test.ts'
 
 const order = (page: Page) => page.getByRole('button', { name: 'Zamów' })
@@ -110,6 +110,21 @@ test('ORD-08 nowe zamówienie zaczyna się od pustej ceny i ma nowy numer', asyn
   await price(page).fill('70')
   await order(page).click()
   await expect(page.getByText('Faktura na 70,00 zł.')).toBeVisible()
+})
+
+test('ORD-14 szkic z polami, których formularz już nie ma, nie zatrzymuje strony głównej', async ({ page }) => {
+  await page.goto('/')
+  const old = randomUUID()
+  await page.evaluate((id) => {
+    const draft = { version: null, base: { gift: '' }, mine: { gift: 'tak' }, sent: null, at: Date.now() }
+    localStorage.setItem(`draft::orders/${id}/new`, JSON.stringify(draft))
+  }, old)
+  await page.goto('/')
+  await expect(price(page)).toHaveValue('')
+  expect(page.url()).not.toContain(old)
+  await page.goto(`/checkout/${old}`)
+  await expect(price(page)).toHaveValue('')
+  await expect.poll(() => drafts(page)).toEqual([])
 })
 
 test('UI-01 na iPadzie każdy przycisk i pole ma co najmniej 44 px', async ({ page, hasTouch }) => {

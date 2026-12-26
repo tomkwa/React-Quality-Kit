@@ -147,6 +147,20 @@ test('powrót do starej wartości po cudzej zmianie nie udaje, że wszystko jest
   expect(read()).toMatchObject({ price: '49' })
 })
 
+test('pole, w którym ktoś zapisał to samo, przestaje być moją zmianą', async ({ page }) => {
+  const { name, price, alert, ania } = await openBoxes(page)
+  await name.fill('Kubek zimowy')
+  await price.fill('42')
+  ania({ price: '42' })
+  await comeBack(page)
+  await expect(alert).toContainText('Cena: 45 → 42.')
+  ania({ price: '99' })
+  await comeBack(page)
+  await expect(price).toHaveValue('99')
+  await expect(name).toHaveValue('Kubek zimowy')
+  await expect(page.getByText('Zapis wstrzymany')).toHaveCount(0)
+})
+
 test('odmowa reguły mówi, co poprawić, a po poprawce prosi o ponowny zapis', async ({ page }) => {
   const { price, save, alert, read } = await openBoxes(page)
   await price.fill('5')

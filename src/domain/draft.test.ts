@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { compare, edit, isNotSaved, statusOf, type Draft } from './draft.ts'
+import { compare, edit, isNotSaved, statusOf, trim, type Draft } from './draft.ts'
 
 const fields = { name: 'Kubek', price: '45' }
 const typed = (name: string, value: string, draft: Draft | null = null, now = fields) => edit(draft, 'v1', now, name, value, 10)
@@ -41,6 +41,17 @@ test('a clash is the same field changed to something else', () => {
 
 test('a stored field the form no longer has is left out', () => {
   assert.deepEqual(compare({ base: { ...fields, old: '1' }, mine: { old: '2' } }, fields), { own: [], clashes: [], others: [] })
+})
+
+test('a draft keeps only what still differs from the document, and a sent one stays whole', () => {
+  const draft = typed('name', 'Mój', typed('price', '42'))
+  assert.ok(draft)
+  assert.equal(trim(draft, fields), draft)
+  assert.deepEqual(trim(draft, { name: 'Kubek', price: '42' }), { ...draft, mine: { name: 'Mój' } })
+  assert.equal(trim(draft, { name: 'Mój', price: '42' }), null)
+  assert.equal(trim({ ...draft, mine: { old: '2' } }, fields), null)
+  const sent = { ...draft, sent: { id: 'a', values: fields } }
+  assert.equal(trim(sent, { name: 'Mój', price: '42' }), sent)
 })
 
 test('nothing was saved only after the answers the API promises', () => {

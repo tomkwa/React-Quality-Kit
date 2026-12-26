@@ -1,6 +1,7 @@
 import { skipToken, useQuery } from '@tanstack/react-query'
+import { trim } from '@/domain/draft'
 import { parseCents } from '@/domain/money'
-import { draftNames } from '@/integrations/drafts'
+import { allDrafts } from '@/integrations/drafts'
 import { answer, api } from './api'
 import type { components } from './api.gen'
 import { useSave } from './useSave'
@@ -24,12 +25,14 @@ const order = (orderId: string) => ({
   load: (signal: AbortSignal) => api.GET('/orders/{orderId}', { params: { path: { orderId } }, signal }),
 })
 
+const emptyOrder = { price: '', discount: '0' }
+
 export const useNewOrder = (orderId: string) =>
   useSave({
     ...order(orderId),
     action: 'new',
     creates: true,
-    fields: () => ({ price: '', discount: '0' }),
+    fields: () => emptyOrder,
     send: ({ price, discount }, header) =>
       api.POST('/orders', { params: { header }, body: { orderId, amountCents: parseCents(price) ?? 0, discountPct: Number(discount) } }),
   })
@@ -42,4 +45,5 @@ export const useOrderNote = (orderId: string) =>
     send: ({ note }, header) => api.PUT('/orders/{orderId}/note', { params: { path: { orderId }, header }, body: { note } }),
   })
 
-export const unfinishedOrder = () => draftNames().flatMap((name) => /^orders\/(.+)\/new$/.exec(name)?.[1] ?? [])[0]
+export const unfinishedOrder = () =>
+  allDrafts().flatMap(({ name, draft }) => (trim(draft, emptyOrder) && /^orders\/(.+)\/new$/.exec(name)?.[1]) || [])[0]

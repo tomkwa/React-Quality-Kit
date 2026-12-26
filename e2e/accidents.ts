@@ -15,7 +15,7 @@ const finish = (page: Page) => page.getByRole('button', { name: 'Sprawdź i doko
 const discard = (page: Page) => page.getByRole('button', { name: 'Odrzuć moje zmiany' })
 const fields = (page: Page) => page.locator('form fieldset').locator('input, select, textarea')
 const typed = (page: Page) => fields(page).evaluateAll((all) => all.map((field) => (field as HTMLInputElement).value))
-const drafts = (page: Page) => page.evaluate(() => Object.keys(localStorage).filter((key) => key.startsWith('draft:')))
+export const drafts = (page: Page) => page.evaluate(() => Object.keys(localStorage).filter((key) => key.startsWith('draft:')))
 
 // The development server closes idle connections, which Playwright reports as ECONNRESET.
 const maxRetries = 3
@@ -41,7 +41,7 @@ const loseAnswer = async (route: Route) => {
 }
 const refuse = (status: number, error: string) => (route: Route) => route.fulfill({ status, json: { error } })
 
-async function change(request: APIRequestContext, document: string, { method, path, data }: NonNullable<Screen['someoneElse']>) {
+export async function change(request: APIRequestContext, document: string, { method, path, data }: NonNullable<Screen['someoneElse']>) {
   const { version } = await (await request.get(`/api${document}`, { maxRetries })).json()
   const headers = { 'Idempotency-Key': randomUUID(), 'If-Match': `"${version}"` }
   expect((await request.fetch(`/api${document}${path}`, { method, data, headers, maxRetries })).status()).toBe(200)

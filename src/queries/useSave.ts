@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useIsMutating, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { compare, edit, isNotSaved, merge, statusOf, type Draft, type Refusal, type Status, type Values } from '@/domain/draft'
+import { compare, edit, isNotSaved, merge, pick, statusOf, trim, type Draft, type Refusal, type Status, type Values } from '@/domain/draft'
 import { readDraft, useDraft, writeDraft } from '@/integrations/drafts'
 import { answer, ApiError } from './api'
 
@@ -51,7 +51,6 @@ const missingAsNull = (error: unknown) => {
 const isTransient = (error: Error) => !(error instanceof ApiError) || error.status >= 500
 const refusalOf = (error: Error | null, attempt: { mine: Values; repeated: boolean } | undefined) =>
   error instanceof ApiError && attempt && isNotSaved(error, attempt.repeated) ? { status: error.status, code: error.code, mine: attempt.mine } : null
-const pick = (values: Values, names: string[]) => Object.fromEntries(Object.entries(values).filter(([name]) => names.includes(name)))
 const nothing: Values = {}
 
 function useDocument<Doc extends { version: string }, V>(save: Change<Doc, V> | Create<Doc, V>, queryKey: string[]) {
@@ -118,7 +117,7 @@ export function useSave<Doc extends { version: string }, V extends Values>(
   const [discarded, setDiscarded] = useState('')
   const { existing, version, fields, ...shown } = useDocument(save, queryKey)
   const { isBusy, start, forget, ...outcome } = useAttempt(save, name, queryKey)
-  const draft = useDraft(name)
+  const draft = useDraft(name, (stored) => (fields ? trim(stored, fields) : stored))
   const latest = fields ?? nothing
   const { mine, base, sent } = draft ?? { mine: nothing, base: latest, sent: null }
   const { own, clashes, others } = compare({ base, mine }, latest)

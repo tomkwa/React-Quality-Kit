@@ -29,6 +29,14 @@ export function compare({ base, mine }: Pick<Draft, 'base' | 'mine'>, fields: Va
   return { own, clashes: own.filter((name) => theirs.includes(name)), others: theirs.filter((name) => !own.includes(name)) }
 }
 
+export const pick = (values: Values, names: string[]): Values => Object.fromEntries(Object.entries(values).filter(([name]) => names.includes(name)))
+
+export function trim(draft: Draft, fields: Values): Draft | null {
+  const { own } = compare(draft, fields)
+  if (draft.sent || own.length === Object.keys(draft.mine).length) return draft
+  return own.length > 0 ? { ...draft, mine: pick(draft.mine, own) } : null
+}
+
 const neverSaved = new Set([400, 404, 409, 412])
 const neverSavedAtFirst = new Set([401, 429])
 

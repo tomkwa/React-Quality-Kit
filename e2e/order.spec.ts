@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import type { APIRequestContext } from '@playwright/test'
-import { accidents } from './accidents.ts'
+import { accidents, change, comeBack, drafts } from './accidents.ts'
 import { expect, test } from './test.ts'
 
 async function newOrder(request: APIRequestContext) {
@@ -48,4 +48,20 @@ test('ORD-12 szkice znikają po 7 dniach i przy zmianie osoby', async ({ page })
   await page.reload()
   await expect(page.getByLabel('Notatka')).toHaveValue('wczorajsza')
   expect(await page.evaluate(() => Object.keys(localStorage))).toEqual([`draft::${mine.document.slice(1)}/note`])
+})
+
+test('ORD-13 gdy ktoś zapisał to samo, szkic znika i nie wraca po następnej zmianie', async ({ page }) => {
+  const { screen, document } = await newOrder(page.request)
+  const someoneWrites = (note: string) => change(page.request, document, { method: 'PUT', path: '/note', data: { note } })
+  const note = page.getByLabel('Notatka')
+  await page.goto(screen)
+  await note.fill('Zadzwonić')
+  await someoneWrites('Zadzwonić')
+  await page.getByRole('button', { name: 'Zapisz notatkę' }).click()
+  await expect(page.getByText('Brak niezapisanych zmian')).toBeVisible()
+  expect(await drafts(page)).toEqual([])
+  await someoneWrites('Nie dzwonić')
+  await comeBack(page)
+  await expect(note).toHaveValue('Nie dzwonić')
+  await expect(page.getByRole('alert')).toHaveCount(0)
 })
