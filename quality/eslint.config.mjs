@@ -6,11 +6,12 @@ import react from '@eslint-react/eslint-plugin'
 import hooks from 'eslint-plugin-react-hooks'
 import query from '@tanstack/eslint-plugin-query'
 import next from '@next/eslint-plugin-next'
-import { readFileSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { relative } from 'node:path'
 
 const manifest = JSON.parse(readFileSync('package.json', 'utf8'))
 const isNext = Boolean(manifest.dependencies?.next || manifest.devDependencies?.next)
+const saveHook = 'src/queries/useSave.ts'
 const files = ['src/**/*.{js,jsx,ts,tsx,mts,cts,mjs,cjs}']
 const effects = new Set(['useEffect', 'useLayoutEffect', 'useInsertionEffect'])
 const hook = /^use[A-Z]/u
@@ -163,6 +164,47 @@ const local = {
         }
       },
     })),
+    'one-save': rule((ctx) => {
+      const path = projectPath(ctx)
+      const check = (n, name) => {
+        if (/^(?:useMutation|getMutationCache)$/u.test(name) && path !== saveHook)
+          report(ctx, n, 'Save through useSave. It numbers, remembers and repeats the save, and never says saved too early.')
+        if (/^(?:POST|PUT|PATCH|DELETE)$/u.test(name) && !path.startsWith('src/queries/'))
+          report(ctx, n, 'Send requests from src/queries/ only, and every save through useSave.')
+      }
+      const header = (n, name) => {
+        if (/^(?:idempotency-key|if-match)$/iu.test(name) && path !== saveHook)
+          report(ctx, n, 'Only useSave numbers a save. Pass on the header it gives to send.')
+      }
+      const source = (n) => {
+        const from = n.source?.value
+        if (from === 'openapi-fetch' && path !== 'src/queries/api.ts')
+          report(ctx, n, 'Use api from src/queries/api.ts. It throws on every refusal, another client would let you ignore it.')
+        if (!/^@tanstack\/(?:react-query|query-core)$/u.test(from)) return
+        if (n.type === 'ExportAllDeclaration') report(ctx, n, 'Do not pass on the whole query library. It hides useMutation.')
+        for (const s of n.specifiers ?? []) {
+          const name = key(s.type === 'ExportSpecifier' ? s.local : s.imported)
+          check(s, name === 'MutationObserver' ? 'useMutation' : name)
+        }
+      }
+      return {
+        ImportDeclaration: source,
+        ExportNamedDeclaration: source,
+        ExportAllDeclaration: source,
+        MemberExpression(n) {
+          check(n, prop(n))
+        },
+        'ObjectPattern > Property'(n) {
+          check(n, key(n.key))
+        },
+        Literal(n) {
+          header(n, n.value)
+        },
+        TemplateElement(n) {
+          header(n, n.value.cooked)
+        },
+      }
+    }),
     review: rule((ctx) => {
       const { resolve } = reactNames(ctx)
       const counts = new Map()
@@ -285,6 +327,27 @@ export default defineConfig([
     },
   },
   { files: ['src/components/ui/**'], rules: { '@typescript-eslint/consistent-type-imports': 'off' } },
+  ...(existsSync(saveHook)
+    ? [
+        { files, rules: { 'project/one-save': 'error' } },
+        {
+          files,
+          ignores: ['src/integrations/**'],
+          rules: {
+            'no-restricted-globals': [
+              'error',
+              {
+                globals: ['fetch', 'localStorage', 'sessionStorage', 'indexedDB'].map((name) => ({
+                  name,
+                  message: 'Only src/integrations/ talks to the network and the browser memory. Use api from src/queries/, and let useSave keep drafts.',
+                })),
+                checkGlobalObject: true,
+              },
+            ],
+          },
+        },
+      ]
+    : []),
   ...(isNext
     ? [
         {

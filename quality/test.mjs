@@ -3,6 +3,7 @@ import { join, dirname } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { spawnSync } from 'node:child_process'
 import { ESLint } from 'eslint'
+import { contractProblems } from './contract.mjs'
 
 const base = process.cwd()
 const home = dirname(fileURLToPath(import.meta.url))
@@ -35,6 +36,8 @@ function run(pkg, bin, args) {
 const boundary = 'project/effect-boundary'
 const comments = 'project/no-comments'
 const unsafeAssertion = '@typescript-eslint/no-unsafe-type-assertion'
+const oneSave = 'project/one-save'
+const adapters = 'no-restricted-globals'
 const compilerOptions = {
   strict: true,
   jsx: 'react-jsx',
@@ -324,8 +327,37 @@ const cases = [
     'valid query',
     null,
     `import {useQuery} from '@tanstack/react-query'
-    export function useRows(tenantId:string){return useQuery({queryKey:['rows',tenantId],queryFn:()=>fetch('/api/'+tenantId)})}`,
+    declare function load(path:string):Promise<Response>
+    export function useRows(tenantId:string){return useQuery({queryKey:['rows',tenantId],queryFn:()=>load('/api/'+tenantId)})}`,
   ],
+  ['own mutation', oneSave, "import {useMutation} from '@tanstack/react-query'; export const useSend=()=>useMutation()"],
+  ['own mutation in queries', oneSave, "import {useMutation as send} from '@tanstack/react-query'; export const useSend=()=>send()", 'queries/own.ts'],
+  ['own mutation by namespace', oneSave, "import * as Q from '@tanstack/react-query'; export const useSend=()=>Q.useMutation()"],
+  ['own mutation taken apart', oneSave, "import * as Q from '@tanstack/react-query'; const {useMutation:send}=Q; export const useSend=()=>send()"],
+  ['own mutation observer', oneSave, "import {MutationObserver} from '@tanstack/query-core'; export const send=()=>new MutationObserver()"],
+  ['mutation passed on', oneSave, "export {useMutation} from '@tanstack/react-query'", 'queries/pass.ts'],
+  ['library passed on', oneSave, "export * from '@tanstack/react-query'", 'queries/all.ts'],
+  ['mutation cache', oneSave, 'declare const client:{getMutationCache():unknown}; export const cache=client.getMutationCache()'],
+  ...['POST', 'PUT', 'PATCH', 'DELETE'].map((method) => [
+    `${method} outside queries`,
+    oneSave,
+    `declare const api:{${method}(path:string):unknown}; export const send=()=>api.${method}('/orders')`,
+  ]),
+  ['computed POST outside queries', oneSave, "declare const api:{POST(path:string):unknown}; export const send=()=>api['POST']('/orders')"],
+  ['POST taken apart', oneSave, 'declare const api:{POST(path:string):unknown}; const {POST:send}=api; export const place=()=>send'],
+  ['invented save number', oneSave, "export const header={'Idempotency-Key':crypto.randomUUID()}", 'queries/number.ts'],
+  ['invented version', oneSave, "export const header=(version:string)=>({'if-match':version})", 'queries/version.ts'],
+  ['second API client', oneSave, "import createClient from 'openapi-fetch'; export const other=createClient", 'queries/other.ts'],
+  ['direct fetch', adapters, "export const load=()=>fetch('/api/orders')", 'queries/fetch.ts'],
+  ['window fetch', adapters, "export const load=()=>window.fetch('/api/orders')"],
+  ...['localStorage', 'sessionStorage', 'indexedDB'].map((name) => [`${name} in a screen`, adapters, `export const memory=()=>${name}`]),
+  ['globalThis storage', adapters, 'export const memory=()=>globalThis.localStorage'],
+  ['valid shared save', null, "import {useMutation} from '@tanstack/react-query'; export const useSave=()=>[useMutation(),'Idempotency-Key','If-Match']", 'queries/useSave.ts'],
+  ['valid send in queries', null, "declare const api:{PUT(path:string,o:object):unknown}; export const send=(header:object)=>api.PUT('/orders',{params:{header}})", 'queries/send.ts'],
+  ['valid read outside queries', null, "declare const api:{GET(path:string):unknown}; export const load=()=>api.GET('/orders')"],
+  ['valid API client', null, "import createClient from 'openapi-fetch'; export const api=createClient", 'queries/api.ts'],
+  ['valid adapter', null, "export const load=()=>fetch('/a'); export const memory=()=>[localStorage,sessionStorage,indexedDB]", 'integrations/adapter.ts'],
+  ['valid local name', null, 'export const run=(fetch:()=>number)=>fetch()'],
   ['plain JS', null, 'export const sum = (a,b) => a+b', 'features/sum.js'],
 ]
 try {
@@ -334,8 +366,10 @@ try {
   write('package.json', JSON.stringify({ name: 'fixture', private: true, dependencies: { next: '16.5.3' } }))
   write(
     'src/query-stub.d.ts',
-    "declare module '@tanstack/react-query' {export function useQuery(opts:{queryKey:unknown[],queryFn:()=>Promise<Response>}):unknown}",
+    "declare module '@tanstack/react-query' {export function useQuery(opts:{queryKey:unknown[],queryFn:()=>Promise<Response>}):unknown; export function useMutation():unknown}",
   )
+  write('src/core-stub.d.ts', "declare module '@tanstack/query-core' {export class MutationObserver {}}")
+  write('src/client-stub.d.ts', "declare module 'openapi-fetch' {const create:()=>unknown; export default create}")
   const files = cases.map(([, , code, path], i) => {
     const file = 'src/' + (path ?? 'features/case' + i + '.tsx')
     write(file, code)
@@ -423,10 +457,45 @@ try {
   const [a11yLabels, labels] = run('oxlint', 'oxlint', ['--config', 'quality/oxlint.json', '--format', 'unix', '--no-ignore', 'src'])
   verify('label without a control', a11yLabels === 1 && /Loose\.tsx.*label-has-associated-control/.test(labels), labels)
   verify('valid library label', a11yLabels === 1 && !/ui[\\/]label\.tsx/.test(labels), labels)
+  write('mock/handlers.ts', 'export const answer = 1')
+  write('src/components/fake.ts', "import '../../mock/handlers'")
+  const [fake, of] = run('dependency-cruiser', 'depcruise', ['--config', 'quality/dependency-cruiser.cjs', 'src'])
+  verify('fake API in the app', fake > 0 && of.includes('no-fake-api-in-the-app: src/components/fake.ts'), of)
+  verify('valid import inside the app', !/no-fake-api-in-the-app: src\/(?!components\/fake)/.test(of), of)
+  rmSync('src/components/fake.ts')
   const [knip, exported] = run('knip', 'knip', ['--config', 'quality/knip.json', '--include', 'exports'])
   verify('valid route, library and generated exports', knip === 0, exported)
   verify('generated file is not linted', await lint.isPathIgnored(join(temp, 'src/queries/api.gen.ts')), '')
   verify('invented generated file', !(await lint.isPathIgnored(join(temp, 'src/features/bypass.gen.ts'))), '')
+  const number = { $ref: '#/components/parameters/Number' }
+  const version = { name: 'If-Match', in: 'header', required: true }
+  const contract = (path, operation) => ({
+    paths: { [path]: operation },
+    components: { parameters: { Number: { name: 'Idempotency-Key', in: 'header', required: true } } },
+  })
+  const promises = [
+    ['save without a number', '/orders', { post: {} }, 'Idempotency-Key'],
+    ['save with an optional number', '/orders', { post: { parameters: [{ name: 'Idempotency-Key', in: 'header' }] } }, 'Idempotency-Key'],
+    ['number in the address', '/orders', { post: { parameters: [{ name: 'Idempotency-Key', in: 'query', required: true }] } }, 'Idempotency-Key'],
+    ['change without a version', '/orders/{id}/note', { put: { parameters: [number] } }, 'If-Match'],
+    ['delete without headers', '/orders/{id}', { delete: {} }, 'DELETE /orders/{id}'],
+    ['exception without a reason', '/quote', { post: { 'x-writes-nothing': ' ' } }, 'has to say why'],
+    ['exception that only says yes', '/quote', { post: { 'x-writes-nothing': true } }, 'has to say why'],
+    ['valid create', '/orders', { post: { parameters: [number] } }],
+    ['valid change', '/orders/{id}', { parameters: [version], patch: { parameters: [number] } }],
+    ['valid read', '/orders/{id}', { get: {} }],
+    ['valid exception', '/quote', { post: { 'x-writes-nothing': 'Only calculates.' } }],
+  ]
+  for (const [label, path, operation, expected] of promises) {
+    const problems = contractProblems(contract(path, operation))
+    verify('contract: ' + label, expected ? problems.some((problem) => problem.includes(expected)) : problems.length === 0, problems)
+  }
+  write('contract/openapi.json', JSON.stringify(contract('/orders', { post: {} })))
+  const [broken, ob] = runner('contract')
+  verify('contract check stops the run', broken === 1 && ob.includes('POST /orders'), ob)
+  write('contract/openapi.json', JSON.stringify(contract('/orders', { post: { parameters: [number] } })))
+  const [sound, os] = runner('contract')
+  verify('valid contract passes the run', sound === 0, os)
 } finally {
   process.chdir(base)
   rmSync(temp, { recursive: true, force: true })

@@ -48,6 +48,7 @@ const items = [
   'quality/run.mjs',
   'quality/test.mjs',
   'quality/graph.mjs',
+  'quality/contract.mjs',
   'docs/graphify.md',
   'docs/narzedzia.md',
   'docs/wzorce.md',

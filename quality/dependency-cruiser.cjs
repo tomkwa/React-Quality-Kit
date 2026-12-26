@@ -21,6 +21,7 @@ module.exports = {
       { path: '^src/(queries|stores|integrations)/' },
       { path: '^src/(components|hooks)/' },
     ),
+    rule('no-fake-api-in-the-app', { path: '^src/' }, { path: '^(mock|e2e)/' }),
     rule(
       'local-imports-resolve',
       { path: '^src/' },
