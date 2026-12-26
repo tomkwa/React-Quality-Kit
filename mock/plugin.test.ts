@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
+import { Readable } from 'node:stream'
 import { test } from 'node:test'
 import { createApi } from './api.ts'
-import { respond } from './plugin.ts'
+import { mockApi, respond } from './plugin.ts'
 
 const order = { orderId: 'a', amountCents: 101, discountPct: 50 }
 const saved = { orderId: 'a', amountCents: 51, note: '', invoice: 'issued', version: '1.0' }
@@ -89,4 +90,12 @@ test('a save that removes its document, and its repeat, say that it is gone', ()
 test('a handler that breaks the contract is reported, not shown', () => {
   const api = createApi(box, () => ({}), () => ({ total: 'many' }))
   assert.throws(() => api('GET', new URL('/boxes/7', 'http://mock'), undefined), /breaks the contract/)
+})
+
+test('a request broken off half way is not an error of the fake API', async () => {
+  let handle: any
+  const plugin: any = mockApi()
+  plugin.configureServer({ middlewares: { use: (_: string, handler: unknown) => (handle = handler) } })
+  const request = new Readable({ read: () => request.destroy(new Error('aborted')) })
+  await handle(request, {}, (error: Error) => assert.fail(error))
 })
