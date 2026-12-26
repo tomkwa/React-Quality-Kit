@@ -3,7 +3,10 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { createRouter, RouterProvider } from '@tanstack/react-router'
 import { createRoot } from 'react-dom/client'
 import './index.css'
+import { openDrafts } from './integrations/drafts'
 import { routeTree } from './routeTree.gen'
+
+openDrafts('')
 
 const router = createRouter({ routeTree })
 const client = new QueryClient({

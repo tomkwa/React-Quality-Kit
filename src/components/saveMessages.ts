@@ -1,0 +1,118 @@
+import type { Status, Values } from '@/domain/draft'
+import { dayAndTime, timeOf } from '@/domain/time'
+import type { Form } from '@/queries/useSave'
+
+export type SaveTexts<Field extends string = string> = {
+  title: string
+  what: string
+  labels: Record<Field, string>
+  submit?: string
+  once?: string
+  refusals?: Record<string, string>
+}
+
+type State = Omit<Form<unknown, Values>, 'change'>
+type About = { form: State; texts: SaveTexts; amount: string | undefined; submit: string; once: string }
+type Tone = 'quiet' | 'good' | 'warn' | 'info' | 'error'
+export type Message = { tone: Tone; line: string; icon?: 'check' | 'clock' | 'spinner'; title?: string; text?: string; action?: string }
+
+const isShort = (text: string) => text.length <= 40 && !text.includes('\n')
+
+export function changeOf({ draft, latest }: Pick<State, 'draft' | 'latest'>, field: string) {
+  const [before = '', now = ''] = [draft?.base[field], latest[field]]
+  return isShort(before) && isShort(now) ? `${before || 'puste'} → ${now || 'puste'}` : null
+}
+
+export const labelOf = (labels: Values, field: string) => labels[field] ?? field
+
+const known: Values = {
+  CHANGED: 'Dane zmieniły się, odkąd je widzisz. Sprawdź je i zapisz ponownie.',
+  NOT_FOUND: 'Tych danych już nie ma. Ktoś mógł je usunąć.',
+}
+
+function refused({ form: { refusal }, texts }: About): Message {
+  if (refusal?.status === 401)
+    return {
+      tone: 'error',
+      title: 'Wygasło logowanie',
+      text: 'Jeszcze nie zapisano. Dane są na ekranie — zaloguj się, żeby dokończyć.',
+      line: 'Dane zostały · wymagane logowanie',
+    }
+  const code = refusal?.status === 429 ? 'TOO_OFTEN' : (refusal?.code ?? '')
+  const reasons: Values = { TOO_OFTEN: 'Za dużo prób naraz. Odczekaj chwilę i zapisz ponownie.', ...known, ...texts.refusals }
+  return {
+    tone: 'error',
+    title: 'Nie można zapisać',
+    text: reasons[code] ?? 'Dane zostały na ekranie. Popraw je i zapisz ponownie.',
+    line: 'Nie zapisano',
+  }
+}
+
+function others({ form, texts }: About): Message {
+  const list = form.others.map((field) => {
+    const change = changeOf(form, field)
+    return change ? `${labelOf(texts.labels, field)}: ${change}` : labelOf(texts.labels, field)
+  })
+  return {
+    tone: 'info',
+    title: list.length > 0 ? 'Ktoś zmienił inne pole' : 'Dane zmieniły się w międzyczasie',
+    text: `${list.length > 0 ? `${list.join(', ')}. ` : 'Na ekranie widzisz już aktualne. '}Twoja zmiana nie jest jeszcze zapisana — kliknij „Zapisz moją zmianę”.`,
+    line: 'Sprawdź dane i zapisz swoją zmianę',
+    action: 'Zapisz moją zmianę',
+  }
+}
+
+export const messages: Record<Status, (about: About) => Message> = {
+  clean: () => ({ tone: 'quiet', line: 'Brak niezapisanych zmian' }),
+  discarded: () => ({ tone: 'quiet', line: 'Odrzucono zmiany. Widzisz aktualne dane.' }),
+  edited: ({ amount }) => ({ tone: 'warn', line: amount ? `${amount} · niezapisane` : 'Masz niezapisane zmiany' }),
+  restored: ({ form: { draft, openedAt } }) => {
+    const when = dayAndTime(draft?.at ?? openedAt, openedAt)
+    return {
+      tone: 'warn',
+      icon: 'clock',
+      title: 'Przywróciliśmy niezapisane zmiany',
+      text: `To Twoje wpisy z ${when}. Nie są jeszcze zapisane — zapisz je albo odrzuć.`,
+      line: `Niezapisane zmiany · ${when}`,
+    }
+  },
+  saving: ({ texts }) => ({ tone: 'quiet', icon: 'spinner', line: `Zapisuję ${texts.what}… Nie zamykaj strony.`, action: 'Zapisywanie…' }),
+  checking: ({ texts, once }) => ({
+    tone: 'warn',
+    icon: 'spinner',
+    title: `Nie wiemy, czy udało się zapisać ${texts.what}`,
+    text: `Sprawdzamy — ${once}.`,
+    line: `Sprawdzam ${texts.what}…`,
+    action: 'Sprawdzanie…',
+  }),
+  unknown: ({ form, texts, amount, once }) => ({
+    tone: 'warn',
+    title: `Nie wiemy, czy udało się zapisać ${texts.what}`,
+    text: form.isLoggedOut
+      ? `Wygasło logowanie. Zaloguj się i kliknij „Sprawdź i dokończ” — ${once}.`
+      : `Nie dostaliśmy odpowiedzi. Kliknij „Sprawdź i dokończ” — ${once}.`,
+    line: amount ? `Brak potwierdzenia · ${amount}` : 'Brak potwierdzenia',
+    action: 'Sprawdź i dokończ',
+  }),
+  saved: ({ form, texts }) => ({
+    tone: 'good',
+    icon: 'check',
+    line: `Zapisano ${texts.what} · ${timeOf(form.savedAt)}.${form.isRepeated ? ' Tylko raz.' : ''}`,
+  }),
+  refused,
+  corrected: ({ submit }) => ({
+    tone: 'info',
+    icon: 'check',
+    title: 'Poprawione, zapisz ponownie',
+    text: `Kliknij „${submit}”, żeby dokończyć.`,
+    line: 'Zmiany czekają na zapis',
+  }),
+  other: others,
+  clash: ({ form, texts }) => ({
+    tone: 'warn',
+    title: 'Zapis wstrzymany — wybierz wartość',
+    text: `Ktoś zmienił to samo pole: ${form.clashes.map((field) => labelOf(texts.labels, field)).join(', ')}. Twoja zmiana nie jest zapisana.`,
+    line: 'Zapis wstrzymany — wymagany wybór',
+    action: 'Wybierz wartość',
+  }),
+}

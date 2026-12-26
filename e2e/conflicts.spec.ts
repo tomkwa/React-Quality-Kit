@@ -1,0 +1,180 @@
+import type { Page } from '@playwright/test'
+import { createApi } from '../mock/api.ts'
+import { comeBack } from './accidents.ts'
+import { checkScreen, expect, test } from './test.ts'
+
+const text = { type: 'string' }
+const schema = { type: 'object', required: ['name', 'price', 'version'], additionalProperties: false, properties: { name: text, price: text, version: text } }
+const responses = { 200: { content: { 'application/json': { schema } } } }
+const contract = { paths: { '/boxes/{id}': { get: { responses }, put: { responses } } } }
+type Box = { name: string; price: string }
+
+async function openBoxes(page: Page) {
+  const api = createApi(
+    contract,
+    () => new Map<string, Box>([['1', { name: 'Kubek', price: '45' }], ['2', { name: 'Kawa', price: '52' }]]),
+    (route, { params: { id = '' }, body, state }) => {
+      if (route.startsWith('GET')) return state.get(id)
+      if (Number(body.price) < 10) return 'TOO_CHEAP'
+      state.set(id, body)
+      return undefined
+    },
+  )
+  const url = new URL('http://mock/boxes/1')
+  const read = () => api('GET', url, undefined)[1] as Box & { version: string }
+  let writes = 0
+  await page.route('**/api/boxes/*', async (route) => {
+    const request = route.request()
+    if (request.method() === 'PUT') writes += 1
+    const [status, json] = api(request.method(), new URL(request.url().replace('/api', '')), request.postDataJSON(), '', request.headers())
+    await route.fulfill({ status, json })
+  })
+  await page.goto('/e2e/two-fields/')
+  await expect(page.getByLabel('Nazwa')).toHaveValue('Kubek')
+  await checkScreen(page)
+  return {
+    name: page.getByLabel('Nazwa'),
+    price: page.getByLabel('Cena'),
+    save: page.getByRole('button', { name: 'Zapisz zmiany' }),
+    alert: page.getByRole('alert'),
+    dialog: page.getByRole('dialog'),
+    read,
+    writes: () => writes,
+    ania: (change: Partial<Box>) => {
+      const { version, ...box } = read()
+      api('PUT', url, { ...box, ...change }, '', { 'if-match': `"${version}"`, 'idempotency-key': crypto.randomUUID() })
+    },
+  }
+}
+
+test('ktoś zmienił inne pole: widać co, moja zmiana czeka, a po zapisie zostają obie', async ({ page }) => {
+  const { name, price, save, alert, read, ania } = await openBoxes(page)
+  await name.fill('Kubek zimowy')
+  ania({ price: '49' })
+  await save.click()
+  await expect(alert).toContainText('Ktoś zmienił inne pole')
+  await expect(alert).toContainText('Cena: 45 → 49.')
+  await expect(price).toHaveValue('49')
+  await expect(price).toHaveAccessibleDescription('Zmienił ktoś inny: 45 → 49')
+  await expect(name).toHaveValue('Kubek zimowy')
+  await expect(name).toHaveAccessibleDescription('Twoja zmiana — jeszcze niezapisana')
+  expect(read()).toMatchObject({ name: 'Kubek', price: '49' })
+  await checkScreen(page)
+  await page.getByRole('button', { name: 'Zapisz moją zmianę' }).click()
+  await expect(page.getByText(/^Zapisano zmiany · \d\d:\d\d\.$/)).toBeVisible()
+  expect(read()).toMatchObject({ name: 'Kubek zimowy', price: '49' })
+})
+
+test('ktoś zmienił to samo pole: nic się nie zapisuje, dopóki człowiek nie wybierze', async ({ page }) => {
+  const { price, save, dialog, read, ania } = await openBoxes(page)
+  await price.fill('42')
+  ania({ name: 'Kubek Ani', price: '49' })
+  await save.click()
+  await expect(dialog).toContainText('Ktoś zmienił to samo pole')
+  await expect(dialog).toContainText('Wcześniej było: 45')
+  await expect(dialog.getByRole('radio', { name: /Zostaw moją wartość.*42/ })).toBeChecked()
+  await expect(dialog.getByRole('radio', { name: /Użyj zapisanej wartości.*49/ })).not.toBeChecked()
+  await checkScreen(page)
+  await page.keyboard.press('Escape')
+  await expect(dialog).toHaveCount(0)
+  await expect(page.getByText('Zapis wstrzymany — wymagany wybór')).toBeVisible()
+  await checkScreen(page)
+  expect(read()).toMatchObject({ price: '49' })
+  await price.press('Enter')
+  await expect(dialog).toBeVisible()
+  expect(read()).toMatchObject({ price: '49' })
+  await dialog.getByRole('button', { name: 'Zapisz wybraną wartość' }).click()
+  await expect(page.getByText(/^Zapisano zmiany/)).toBeVisible()
+  expect(read()).toMatchObject({ name: 'Kubek Ani', price: '42' })
+})
+
+test('wybór samej zapisanej wartości niczego nie wysyła i kasuje szkic', async ({ page }) => {
+  const { price, save, dialog, read, writes, ania } = await openBoxes(page)
+  await price.fill('42')
+  ania({ price: '49' })
+  await save.click()
+  await dialog.getByRole('radio', { name: /Użyj zapisanej wartości/ }).check()
+  await dialog.getByRole('button', { name: 'Zapisz wybraną wartość' }).click()
+  await expect(page.getByText('Odrzucono zmiany. Widzisz aktualne dane.')).toBeVisible()
+  await expect(price).toHaveValue('49')
+  expect(writes()).toBe(1)
+  await page.reload()
+  await expect(price).toHaveValue('49')
+  await expect(page.getByText('Brak niezapisanych zmian')).toBeVisible()
+  expect(read()).toMatchObject({ price: '49' })
+})
+
+test('dwa sporne pola rozstrzyga się osobno', async ({ page }) => {
+  const { name, price, save, dialog, read, ania } = await openBoxes(page)
+  await name.fill('Mój')
+  await price.fill('42')
+  ania({ name: 'Ani', price: '49' })
+  await save.click()
+  await dialog.getByRole('group', { name: 'Nazwa' }).getByRole('radio', { name: /Użyj zapisanej wartości/ }).check()
+  await checkScreen(page)
+  await dialog.getByRole('button', { name: 'Zapisz wybraną wartość' }).click()
+  await expect(page.getByText(/^Zapisano zmiany/)).toBeVisible()
+  expect(read()).toMatchObject({ name: 'Ani', price: '42' })
+})
+
+test('odświeżenie w tle nie rusza wpisanego tekstu, nie otwiera okna i od razu mówi o zmianie', async ({ page }) => {
+  const { name, price, alert, dialog, ania } = await openBoxes(page)
+  ania({ price: '47' })
+  await comeBack(page)
+  await expect(price).toHaveValue('47')
+  await name.fill('Mój')
+  ania({ name: 'Ani' })
+  await comeBack(page)
+  await expect(alert).toContainText('Zapis wstrzymany')
+  await expect(name).toHaveValue('Mój')
+  await expect(dialog).toHaveCount(0)
+})
+
+test('powrót do starej wartości po cudzej zmianie nie udaje, że wszystko jest zapisane', async ({ page }) => {
+  const { price, save, dialog, read, ania } = await openBoxes(page)
+  await price.fill('42')
+  ania({ price: '49' })
+  await save.click()
+  await dialog.getByRole('button', { name: 'Wróć do formularza' }).click()
+  await price.fill('45')
+  await expect(page.getByText('Zapis wstrzymany — wymagany wybór')).toBeVisible()
+  await price.fill('49')
+  await expect(page.getByText('Brak niezapisanych zmian')).toBeVisible()
+  expect(read()).toMatchObject({ price: '49' })
+})
+
+test('odmowa reguły mówi, co poprawić, a po poprawce prosi o ponowny zapis', async ({ page }) => {
+  const { price, save, alert, read } = await openBoxes(page)
+  await price.fill('5')
+  await save.click()
+  await expect(alert).toContainText('Najniższa cena to 10.')
+  await checkScreen(page)
+  await price.fill('12')
+  await expect(page.getByText('Poprawione, zapisz ponownie')).toBeVisible()
+  await expect(alert).toHaveCount(0)
+  await save.click()
+  await expect(page.getByText(/^Zapisano zmiany/)).toBeVisible()
+  expect(read()).toMatchObject({ price: '12' })
+})
+
+test('każdy dokument ma swój szkic i swój komunikat', async ({ page }) => {
+  const { name, save } = await openBoxes(page)
+  await name.fill('Kubek 2')
+  await save.click()
+  await expect(page.getByText(/^Zapisano zmiany/)).toBeVisible()
+  await name.fill('Szkic pierwszego')
+  await page.getByRole('button', { name: 'Drugie pudełko' }).click()
+  await expect(name).toHaveValue('Kawa')
+  await expect(page.getByText('Brak niezapisanych zmian')).toBeVisible()
+  await page.getByRole('button', { name: 'Drugie pudełko' }).click()
+  await expect(name).toHaveValue('Szkic pierwszego')
+})
+
+test('cofnięta ręcznie zmiana przestaje być zmianą', async ({ page }) => {
+  const { name, save } = await openBoxes(page)
+  await name.fill('Mój')
+  await expect(page.getByText('Masz niezapisane zmiany')).toBeVisible()
+  await name.fill('Kubek')
+  await expect(page.getByText('Brak niezapisanych zmian')).toBeVisible()
+  await expect(save).toBeDisabled()
+})

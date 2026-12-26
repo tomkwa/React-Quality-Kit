@@ -1,7 +1,11 @@
-import { skipToken, useMutation, useQuery } from '@tanstack/react-query'
-import { api, apiError } from './api'
+import { skipToken, useQuery } from '@tanstack/react-query'
+import { parseCents } from '@/domain/money'
+import { draftNames } from '@/integrations/drafts'
+import { answer, api } from './api'
+import type { components } from './api.gen'
+import { useSave } from './useSave'
 
-type Price = { amountCents: number; discountPct: number }
+export type Order = components['schemas']['Order']
 
 export function useQuote({ amountCents, discountPct }: { amountCents: number | null; discountPct: number }) {
   return useQuery({
@@ -9,24 +13,33 @@ export function useQuote({ amountCents, discountPct }: { amountCents: number | n
     queryFn:
       amountCents === null
         ? skipToken
-        : async ({ signal }) => {
-            const { data, error, response } = await api.POST('/orders/quote', {
-              body: { amountCents, discountPct },
-              signal,
-            })
-            if (!data) throw apiError(response.status, error)
-            return data.amountCents
-          },
+        : ({ signal }) => answer(api.POST('/orders/quote', { body: { amountCents, discountPct }, signal })),
+    select: (quote) => quote.amountCents,
     placeholderData: (previous) => (amountCents === null ? undefined : previous),
   })
 }
 
-export function usePlaceOrder() {
-  return useMutation({
-    mutationFn: async (order: Price & { orderId: string }) => {
-      const { data, error, response } = await api.POST('/orders', { body: order })
-      if (!data) throw apiError(response.status, error)
-      return data
-    },
+const order = (orderId: string) => ({
+  document: `orders/${orderId}`,
+  load: (signal: AbortSignal) => api.GET('/orders/{orderId}', { params: { path: { orderId } }, signal }),
+})
+
+export const useNewOrder = (orderId: string) =>
+  useSave({
+    ...order(orderId),
+    action: 'new',
+    creates: true,
+    fields: () => ({ price: '', discount: '0' }),
+    send: ({ price, discount }, header) =>
+      api.POST('/orders', { params: { header }, body: { orderId, amountCents: parseCents(price) ?? 0, discountPct: Number(discount) } }),
   })
-}
+
+export const useOrderNote = (orderId: string) =>
+  useSave({
+    ...order(orderId),
+    action: 'note',
+    fields: ({ note }) => ({ note }),
+    send: ({ note }, header) => api.PUT('/orders/{orderId}/note', { params: { path: { orderId }, header }, body: { note } }),
+  })
+
+export const unfinishedOrder = () => draftNames().flatMap((name) => /^orders\/(.+)\/new$/.exec(name)?.[1] ?? [])[0]

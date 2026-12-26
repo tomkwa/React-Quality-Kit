@@ -1,69 +1,115 @@
+import { randomUUID } from 'node:crypto'
+import type { Page } from '@playwright/test'
+import { accidents, onSave } from './accidents.ts'
 import { expect, test } from './test.ts'
+
+const order = (page: Page) => page.getByRole('button', { name: 'Zamów' })
+const price = (page: Page) => page.getByLabel('Cena (zł)')
+
+accidents('nowe zamówienie', {
+  open: () => {
+    const orderId = randomUUID()
+    return Promise.resolve({ screen: `/checkout/${orderId}`, document: `/orders/${orderId}` })
+  },
+  fill: (page) => price(page).fill('45,01'),
+  submit: 'Zamów',
+  saved: { amountCents: 4501 },
+  done: /^Zamówienie przyjęte\. /,
+})
 
 test('ORD-01 klient widzi cenę po rabacie i dostaje fakturę na tę samą kwotę', async ({ page }) => {
   await page.goto('/')
-  await page.getByLabel('Cena (zł)').fill('45,01')
+  await price(page).fill('45,01')
   await page.getByLabel('Rabat').selectOption('50%')
   await expect(page.getByLabel('Do zapłaty')).toHaveText('22,51 zł')
-  await page.getByRole('button', { name: 'Zamów' }).click()
+  await order(page).click()
   await expect(page.getByText('Zamówienie przyjęte. Faktura na 22,51 zł.')).toBeVisible()
+  await page.getByRole('link', { name: 'Zobacz zamówienie' }).click()
+  await expect(page.getByText('Faktura na 22,51 zł.')).toBeVisible()
 })
 
-test('ORD-02 po zerwanym połączeniu ponowienie wysyła to samo zamówienie', async ({ page }) => {
-  const sent: unknown[] = []
-  await page.route('**/api/orders', async (route) => {
-    sent.push(route.request().postDataJSON())
-    await (sent.length === 1 ? route.abort() : route.continue())
-  })
+test('ORD-02 numer zamówienia jest w adresie, więc nowe otwarcie strony wraca do niedokończonego', async ({ page, context }) => {
+  const sent = await onSave(page, (route) => route.abort())
   await page.goto('/')
-  await page.getByLabel('Cena (zł)').fill('100')
-  await page.getByRole('button', { name: 'Zamów' }).click()
-  await expect(page.getByRole('alert')).toContainText('Nie wiemy, czy zamówienie dotarło.')
-  await expect(page.getByLabel('Cena (zł)')).toBeDisabled()
-  await page.getByRole('button', { name: 'Ponów' }).click()
-  await expect(page.getByText('Zamówienie przyjęte.')).toBeVisible()
-  expect(sent[1]).toEqual(sent[0])
+  await price(page).fill('100')
+  const address = page.url()
+  await order(page).click()
+  await expect(page.getByRole('alert')).toContainText('nie zapłacisz drugi raz')
+  const again = await context.newPage()
+  await page.close()
+  await again.goto('/')
+  await expect(again).toHaveURL(address)
+  await expect(price(again)).toHaveValue('100')
+  const repeated = await onSave(again, (route) => route.continue())
+  await again.getByRole('button', { name: 'Sprawdź i dokończ' }).click()
+  await expect(again.getByText('Zamówienie przyjęte.', { exact: false }).last()).toBeVisible()
+  expect(repeated).toEqual(sent)
 })
 
 test('ORD-03 zła kwota ma podpowiedź i nie da się jej zamówić', async ({ page }) => {
   await page.goto('/')
-  await page.getByLabel('Cena (zł)').fill('abc')
-  await expect(page.getByLabel('Cena (zł)')).toHaveAccessibleDescription('Podaj kwotę, na przykład 45,50.')
-  await expect(page.getByRole('button', { name: 'Zamów' })).toBeDisabled()
+  await price(page).fill('abc')
+  await expect(price(page)).toHaveAccessibleDescription('Podaj kwotę, na przykład 45,50.')
+  await expect(order(page)).toBeDisabled()
 })
 
 test('ORD-04 po błędzie wyceny klient może policzyć cenę jeszcze raz', async ({ page }) => {
   let broken = true
   await page.route('**/api/orders/quote', (route) => (broken ? route.fulfill({ status: 503 }) : route.continue()))
   await page.goto('/')
-  await page.getByLabel('Cena (zł)').fill('100')
+  await price(page).fill('100')
   const again = page.getByRole('button', { name: 'Policz ponownie' })
   await expect(again).toBeVisible({ timeout: 15_000 })
   broken = false
   await again.click()
   await expect(page.getByLabel('Do zapłaty')).toHaveText('100,00 zł')
-  await expect(page.getByRole('button', { name: 'Zamów' })).toBeEnabled()
+  await expect(order(page)).toBeEnabled()
 })
 
 test('ORD-05 zajęty numer zamówienia prowadzi tylko do nowego zamówienia', async ({ page }) => {
-  await page.route('**/api/orders', (route) => route.fulfill({ status: 409, json: { error: 'ORDER_CONFLICT' } }))
   await page.goto('/')
-  await page.getByLabel('Cena (zł)').fill('100')
-  await page.getByRole('button', { name: 'Zamów' }).click()
-  await expect(page.getByRole('alert')).toContainText('Zacznij nowe.')
+  await price(page).fill('100')
+  await expect(order(page)).toBeEnabled()
+  const orderId = page.url().split('/').at(-1)
+  await page.request.post('/api/orders', { headers: { 'Idempotency-Key': randomUUID() }, data: { orderId, amountCents: 5_000 } })
+  await order(page).click()
+  await expect(page.getByRole('alert')).toContainText('Nowej ceny nie zapisano, zacznij nowe. Faktura na 50,00 zł.')
   await expect(page.getByRole('button')).toHaveText(['Nowe zamówienie'])
 })
 
-test('ORD-06 bez internetu klient od razu wie, że zamówienie mogło nie dotrzeć', async ({ page, context }) => {
+test('ORD-07 nie da się zamówić, gdy cena do zapłaty jeszcze się liczy', async ({ page }) => {
   await page.goto('/')
-  await page.getByLabel('Cena (zł)').fill('100')
-  await expect(page.getByRole('button', { name: 'Zamów' })).toBeEnabled()
-  await context.setOffline(true)
-  await page.getByRole('button', { name: 'Zamów' }).click()
-  await expect(page.getByRole('alert')).toContainText('Nie wiemy, czy zamówienie dotarło.')
-  await context.setOffline(false)
-  await page.getByRole('button', { name: 'Ponów' }).click()
-  await expect(page.getByText('Zamówienie przyjęte.')).toBeVisible()
+  await price(page).fill('100')
+  await expect(order(page)).toBeEnabled()
+  let answer = () => {}
+  await page.route('**/api/orders/quote', async (route) => {
+    await new Promise<void>((resolve) => (answer = resolve))
+    await route.continue()
+  })
+  await price(page).fill('200')
+  await expect(order(page)).toBeDisabled()
+  await expect(page.getByText('Czekamy na cenę do zapłaty')).toBeVisible()
+  await price(page).press('Enter')
+  await expect(page.getByText('Zamówienie przyjęte.')).toHaveCount(0)
+  answer()
+  await expect(page.getByLabel('Do zapłaty')).toHaveText('200,00 zł')
+  await expect(order(page)).toBeEnabled()
+})
+
+test('ORD-08 nowe zamówienie zaczyna się od pustej ceny i ma nowy numer', async ({ page }) => {
+  await page.goto('/')
+  await price(page).fill('100')
+  await page.getByLabel('Rabat').selectOption('50%')
+  await order(page).click()
+  const first = page.url()
+  await page.getByRole('button', { name: 'Nowe zamówienie' }).click()
+  await expect(price(page)).toHaveValue('')
+  await expect(page.getByLabel('Rabat')).toHaveValue('0')
+  await expect(page.getByLabel('Do zapłaty')).toHaveText('—')
+  expect(page.url()).not.toBe(first)
+  await price(page).fill('70')
+  await order(page).click()
+  await expect(page.getByText('Faktura na 70,00 zł.')).toBeVisible()
 })
 
 test('UI-01 na iPadzie każdy przycisk i pole ma co najmniej 44 px', async ({ page, hasTouch }) => {

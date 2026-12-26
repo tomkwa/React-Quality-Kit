@@ -1,7 +1,6 @@
 import createClient from 'openapi-fetch'
+import { fetchInTime } from '@/integrations/fetchInTime'
 import type { paths } from './api.gen'
-
-export const api = createClient<paths>({ baseUrl: '/api' })
 
 export class ApiError extends Error {
   constructor(
@@ -12,8 +11,19 @@ export class ApiError extends Error {
   }
 }
 
-export function apiError(status: number, body: unknown) {
-  return typeof body === 'object' && body !== null && 'error' in body && typeof body.error === 'string'
-    ? new ApiError(status, body.error)
-    : new ApiError(status, 'UNKNOWN')
+const codeOf = (body: unknown) =>
+  typeof body === 'object' && body !== null && 'error' in body && typeof body.error === 'string' ? body.error : 'UNKNOWN'
+
+export const api = createClient<paths>({ baseUrl: '/api', fetch: fetchInTime })
+
+api.use({
+  async onResponse({ response }) {
+    if (!response.ok) throw new ApiError(response.status, codeOf(await response.json().catch(() => null)))
+  },
+})
+
+export async function answer<Data>(call: Promise<{ data?: Data }>) {
+  const { data } = await call
+  if (data === undefined) throw new Error('Empty answer')
+  return data
 }

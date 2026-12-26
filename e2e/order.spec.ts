@@ -1,0 +1,51 @@
+import { randomUUID } from 'node:crypto'
+import type { APIRequestContext } from '@playwright/test'
+import { accidents } from './accidents.ts'
+import { expect, test } from './test.ts'
+
+async function newOrder(request: APIRequestContext) {
+  const orderId = randomUUID()
+  const answer = await request.post('/api/orders', { headers: { 'Idempotency-Key': randomUUID() }, data: { orderId, amountCents: 10_000 } })
+  expect(answer.status()).toBe(200)
+  return { screen: `/orders/${orderId}`, document: `/orders/${orderId}` }
+}
+
+accidents('notatka', {
+  open: newOrder,
+  fill: (page) => page.getByLabel('Notatka').fill('Zadzwonić przed dostawą'),
+  submit: 'Zapisz notatkę',
+  saved: { note: 'Zadzwonić przed dostawą' },
+  someoneElse: { method: 'PUT', path: '/note', data: { note: 'Adres do poprawy' } },
+})
+
+test('ORD-10 notatka dłuższa niż 500 znaków ma podpowiedź i nie da się jej zapisać', async ({ page }) => {
+  await page.goto((await newOrder(page.request)).screen)
+  await page.getByLabel('Notatka').fill('ą'.repeat(501))
+  await expect(page.getByLabel('Notatka')).toHaveAccessibleDescription('Skróć notatkę o 1 zn.')
+  await expect(page.getByRole('button', { name: 'Zapisz notatkę' })).toBeDisabled()
+  await page.getByLabel('Notatka').fill('ą'.repeat(500))
+  await expect(page.getByRole('button', { name: 'Zapisz notatkę' })).toBeEnabled()
+})
+
+test('ORD-11 nieznane zamówienie nie udaje pustego', async ({ page }) => {
+  await page.goto(`/orders/${randomUUID()}`)
+  await expect(page.getByRole('alert')).toContainText('Nie ma tu nic do pokazania.')
+  await expect(page.getByRole('button')).toHaveText(['Wczytaj ponownie'])
+})
+
+test('ORD-12 szkice znikają po 7 dniach i przy zmianie osoby', async ({ page }) => {
+  const [mine, old] = [await newOrder(page.request), await newOrder(page.request)]
+  await page.goto(mine.screen)
+  await page.evaluate(
+    ([current, forgotten]) => {
+      const draft = (note: string, days: number) => JSON.stringify({ version: '1.1', base: { note: '' }, mine: { note }, sent: null, at: Date.now() - days * 86_400_000 })
+      localStorage.setItem(`draft::${current}/note`, draft('wczorajsza', 6.9))
+      localStorage.setItem(`draft::${forgotten}/note`, draft('stara', 7.1))
+      localStorage.setItem(`draft:kasia:${current}/note`, draft('cudza', 0))
+    },
+    [mine.document.slice(1), old.document.slice(1)],
+  )
+  await page.reload()
+  await expect(page.getByLabel('Notatka')).toHaveValue('wczorajsza')
+  expect(await page.evaluate(() => Object.keys(localStorage))).toEqual([`draft::${mine.document.slice(1)}/note`])
+})
