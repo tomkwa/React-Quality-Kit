@@ -20,7 +20,11 @@ async function open(page: Page, screen: string) {
   await checkScreen(page)
 }
 
+// The buttons are as wide as their texts, so they are measured in the font people see.
 async function middleOf(button: Locator) {
+  await button.page().evaluate(async () => {
+    await document.fonts.ready
+  })
   const box = await button.boundingBox()
   if (!box) throw new Error('The button is not on the screen')
   return { x: box.x + box.width / 2, y: box.y + box.height / 2 }
