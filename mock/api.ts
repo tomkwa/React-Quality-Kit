@@ -3,13 +3,13 @@ import { Ajv2020 } from 'ajv/dist/2020.js'
 
 type Answer = [number, object]
 type Session<State> = { state: State; accepted: Map<string, number>; saves: Map<string, { content: string; document: string }> }
-export type Request<State> = { params: Record<string, string>; query: URLSearchParams; body: any; state: State }
+export type Request<State> = { params: Record<string, string>; query: URLSearchParams; body: any; state: State; versionOf: (document: string) => string }
 
 const pointer = (keys: string[]) => keys.map((key) => '/' + encodeURIComponent(key.replaceAll('~', '~0').replaceAll('/', '~1'))).join('')
 const json = ['content', 'application/json', 'schema']
 
 // Keeps the agreement with the real API. Like there, the first number of a version counts the saves that changed the document. A handler only says what a read shows and what a write changes:
-// a write returns nothing when it is done, or the code of the rule that refused it.
+// a write returns nothing when it is done, or the code of the rule that refused it. A list adds versionOf('/orders/7') to each document in it.
 export function createApi<State>(contract: any, createState: () => State, answer: (route: string, request: Request<State>) => object | string | undefined) {
   const ajv = new Ajv2020({ strict: false }).addSchema(contract, 'api')
   const fits = (keys: string[], value: unknown) => ajv.validate({ $ref: `api#${pointer(keys)}` }, value)
@@ -66,8 +66,8 @@ export function createApi<State>(contract: any, createState: () => State, answer
     if (!found) return [404, { error: 'NOT_FOUND' }]
     if (!isValid(found, query, headers, body)) return [400, { error: 'INVALID_REQUEST' }]
     const { path, operation, params } = found
-    const run = (state: State) => answer(`${method} ${path}`, { params, query, body, state })
     const versionOf = (document: string) => `${session.accepted.get(document) ?? 0}.0`
+    const run = (state: State) => answer(`${method} ${path}`, { params, query, body, state, versionOf })
 
     if (method === 'GET' || operation['x-writes-nothing']) {
       const data = run(session.state)

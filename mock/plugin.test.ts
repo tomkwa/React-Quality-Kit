@@ -87,6 +87,19 @@ test('a save that removes its document, and its repeat, say that it is gone', ()
   assert.deepEqual(last(), [410, { error: 'GONE' }])
 })
 
+test('a list gives each document the version a save of it needs', () => {
+  const list = { responses: { 200: { content: { 'application/json': { schema: { type: 'object', required: ['boxes'], properties: { boxes: { type: 'array', items: schema } } } } } } } }
+  const api = createApi({ paths: { ...box.paths, '/boxes': { get: list } } }, () => ({ total: 1 }), (route, { state, versionOf }) => {
+    if (route === 'GET /boxes') return { boxes: [{ ...state, version: versionOf('/boxes/7') }] }
+    if (route.startsWith('GET')) return state
+    state.total += 1
+    return undefined
+  })
+  const url = (path: string) => new URL(path, 'http://mock')
+  assert.equal(api('POST', url('/boxes/7/more'), {}, '', { 'if-match': '"0.0"', 'idempotency-key': 'k' })[0], 200)
+  assert.deepEqual(api('GET', url('/boxes'), undefined), [200, { boxes: [{ total: 2, version: '1.0' }] }])
+})
+
 test('a handler that breaks the contract is reported, not shown', () => {
   const api = createApi(box, () => ({}), () => ({ total: 'many' }))
   assert.throws(() => api('GET', new URL('/boxes/7', 'http://mock'), undefined), /breaks the contract/)
