@@ -217,6 +217,20 @@ test('odmowa reguły mówi, co poprawić, a po poprawce prosi o ponowny zapis', 
   expect(read()).toMatchObject({ price: '12' })
 })
 
+test('po odrzuceniu zmian odmowa nie wraca do następnej poprawki', async ({ page }) => {
+  const { price, save, alert, dialog } = await openBoxes(page)
+  await price.fill('5')
+  await save.click()
+  await expect(alert).toContainText('Najniższa cena to 10.')
+  await page.getByRole('button', { name: 'Odrzuć moje zmiany' }).click()
+  await dialog.getByRole('button', { name: 'Odrzuć moje zmiany' }).click()
+  await expect(page.getByText('Odrzucono zmiany.')).toBeVisible()
+  await price.fill('12')
+  await expect(page.getByText('Masz niezapisane zmiany')).toBeVisible()
+  await save.click()
+  await expect(page.getByText(/^Zapisano zmiany/)).toBeVisible()
+})
+
 test('odmowa po cudzej zmianie: człowiek zawsze widzi powód', async ({ page }) => {
   const { name, price, save, alert, dialog, ania } = await openBoxes(page)
   const refuse = (change: () => void) =>

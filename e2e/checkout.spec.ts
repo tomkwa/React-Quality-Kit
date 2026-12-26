@@ -48,9 +48,15 @@ test('ORD-02 numer zamówienia jest w adresie, więc nowe otwarcie strony wraca 
 
 test('ORD-03 zła kwota ma podpowiedź i nie da się jej zamówić', async ({ page }) => {
   await page.goto('/')
+  const sent = await onSave(page, (route) => route.continue())
   await price(page).fill('abc')
   await expect(price(page)).toHaveAccessibleDescription('Podaj kwotę, na przykład 45,50.')
+  await expect(price(page)).toHaveAttribute('aria-invalid', 'true')
   await expect(order(page)).toBeDisabled()
+  await price(page).press('Enter')
+  await price(page).fill('100')
+  await expect(order(page)).toBeEnabled()
+  expect(sent).toEqual([])
 })
 
 test('ORD-04 po błędzie wyceny klient może policzyć cenę jeszcze raz', async ({ page }) => {
@@ -90,6 +96,7 @@ test('ORD-07 nie da się zamówić, gdy cena do zapłaty jeszcze się liczy', as
   await page.goto('/')
   await price(page).fill('100')
   await expect(order(page)).toBeEnabled()
+  const sent = await onSave(page, (route) => route.continue())
   let answer = () => {}
   await page.route('**/api/orders/quote', async (route) => {
     await new Promise<void>((resolve) => (answer = resolve))
@@ -99,10 +106,10 @@ test('ORD-07 nie da się zamówić, gdy cena do zapłaty jeszcze się liczy', as
   await expect(order(page)).toBeDisabled()
   await expect(page.getByText('Czekamy na cenę do zapłaty')).toBeVisible()
   await price(page).press('Enter')
-  await expect(page.getByText('Zamówienie przyjęte.')).toHaveCount(0)
   answer()
   await expect(page.getByLabel('Do zapłaty')).toHaveText('200,00 zł')
   await expect(order(page)).toBeEnabled()
+  expect(sent).toEqual([])
 })
 
 test('ORD-08 nowe zamówienie zaczyna się od pustej ceny i ma nowy numer', async ({ page }) => {

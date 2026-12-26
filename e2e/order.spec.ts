@@ -37,9 +37,11 @@ test('ORD-10 notatka dłuższa niż 500 znaków ma podpowiedź i nie da się jej
   await page.goto((await newOrder(page.request)).screen)
   await page.getByLabel('Notatka').fill('ą'.repeat(501))
   await expect(page.getByLabel('Notatka')).toHaveAccessibleDescription('Skróć notatkę o 1 zn.')
+  await expect(page.getByLabel('Notatka')).toHaveAttribute('aria-invalid', 'true')
   await expect(page.getByRole('button', { name: 'Zapisz notatkę' })).toBeDisabled()
   await page.getByLabel('Notatka').fill('ą'.repeat(500))
   await expect(page.getByRole('button', { name: 'Zapisz notatkę' })).toBeEnabled()
+  await expect(page.getByLabel('Notatka')).toHaveAttribute('aria-invalid', 'false')
 })
 
 test('ORD-11 nieznane zamówienie nie udaje pustego', async ({ page }) => {
@@ -143,4 +145,111 @@ test('ORD-20 gdy zamówienia już nie ma, człowiek widzi swój niezapisany teks
   await expect(page.getByRole('term')).toHaveText('Notatka')
   await page.reload()
   await expect(page.getByRole('definition')).toBeVisible()
+})
+
+test('ORD-21 chwilowy błąd serwera przy wczytywaniu mija sam, a odmowę widać od razu', async ({ page }) => {
+  const { screen, document } = await newOrder(page.request)
+  let status = 503
+  await page.route(`**/api${document}`, (route) => (status === 200 ? route.continue() : route.fulfill({ status, json: { error: 'X' } })))
+  const failed = page.waitForResponse((response) => response.status() === 503)
+  await page.goto(screen)
+  await failed
+  status = 200
+  await expect(page.getByLabel('Notatka')).toBeVisible()
+  status = 403
+  await page.reload()
+  await expect(page.getByRole('alert')).toContainText('Nie udało się wczytać danych.')
+})
+
+test('ORD-22 spóźniony odczyt sprzed zapisu nie cofa tego, co zapisano', async ({ page }) => {
+  const { screen, document } = await newOrder(page.request)
+  const note = page.getByLabel('Notatka')
+  await page.goto(screen)
+  await expect(note).toHaveValue('')
+  let release = () => {}
+  await page.route(`**/api${document}`, async (route) => {
+    const old = await route.fetch()
+    await new Promise<void>((resolve) => (release = resolve))
+    await route.fulfill({ response: old })
+  }, { times: 1 })
+  const asked = page.waitForRequest(`**/api${document}`)
+  await comeBack(page)
+  await asked
+  await note.fill('Nowa')
+  await page.getByRole('button', { name: 'Zapisz notatkę' }).click()
+  await expect(page.getByText(/^Zapisano notatkę/)).toBeVisible()
+  release()
+  await page.waitForTimeout(300)
+  await expect(note).toHaveValue('Nowa')
+  await expect(page.getByText(/^Zapisano notatkę/)).toBeVisible()
+})
+
+const memory = (page: Page) => page.evaluate(() => Object.values(localStorage).join())
+
+test('ORD-23 karta, która jeszcze nie wie o zapisie z drugiej karty, nie gubi jego numeru', async ({ page }) => {
+  const { screen, document } = await newOrder(page.request)
+  const note = page.getByLabel('Notatka')
+  await page.goto(screen)
+  await expect(note).toHaveValue('')
+  await page.evaluate((name) => {
+    const sent = { id: '00000000-0000-4000-8000-000000000001', values: { note: 'wysłana' } }
+    localStorage.setItem(`draft::${name}/note`, JSON.stringify({ version: '1.0', base: { note: '' }, mine: { note: 'wysłana' }, sent, at: Date.now() }))
+  }, document.slice(1))
+  await note.pressSequentially('x')
+  expect(await memory(page)).toContain('00000000-0000-4000-8000-000000000001')
+  await page.evaluate(() => window.dispatchEvent(new Event('focus')))
+  await expect(page.getByRole('button', { name: 'Sprawdź i dokończ' })).toBeVisible()
+  await expect(note).toHaveValue('wysłana')
+})
+
+test('ORD-24 spóźniona odpowiedź w jednej karcie nie kasuje tego, co człowiek pisze już w drugiej', async ({ page, context }) => {
+  const { screen } = await newOrder(page.request)
+  const second = await context.newPage()
+  for (const tab of [page, second]) await tab.goto(screen)
+  let release = () => {}
+  await onSave(page, async (route) => {
+    const response = await route.fetch()
+    await new Promise<void>((resolve) => (release = resolve))
+    await route.fulfill({ response })
+  })
+  await page.getByLabel('Notatka').fill('pierwsza')
+  await page.getByRole('button', { name: 'Zapisz notatkę' }).click()
+  await second.getByRole('button', { name: 'Sprawdź i dokończ' }).click()
+  await expect(second.getByText(/^Zapisano notatkę/)).toBeVisible()
+  await second.getByLabel('Notatka').fill('druga')
+  release()
+  await expect(page.getByRole('button', { name: 'Zapisywanie…' })).toHaveCount(0)
+  await expect(page.getByLabel('Notatka')).toHaveValue('druga')
+  expect(await memory(second)).toContain('druga')
+  await second.reload()
+  await expect(second.getByLabel('Notatka')).toHaveValue('druga')
+})
+
+test('ORD-25 zepsuty wpis w pamięci przeglądarki nie psuje ekranu', async ({ page }) => {
+  const { screen, document } = await newOrder(page.request)
+  await page.goto(screen)
+  const good = { version: '1.0', base: { note: '' }, mine: { note: 'x' }, sent: null, at: Date.now() }
+  for (const broken of [{ at: good.at }, { ...good, mine: { note: 5 } }, { ...good, base: null }, { ...good, sent: { id: 1 } }, { ...good, version: 1 }, 'x', null]) {
+    await page.evaluate(([name, value]) => localStorage.setItem(`draft::${name}/note`, JSON.stringify(value)), [document.slice(1), broken] as const)
+    await page.reload()
+    await expect(page.getByLabel('Notatka')).toHaveValue('')
+    expect(await drafts(page)).toEqual([])
+  }
+})
+
+test('ORD-26 zmiana osoby kasuje też szkic, który żył tylko w tej karcie', async ({ page }) => {
+  await page.addInitScript(() => {
+    Storage.prototype.setItem = () => {
+      throw new DOMException('closed', 'QuotaExceededError')
+    }
+  })
+  await page.goto((await newOrder(page.request)).screen)
+  const note = page.getByLabel('Notatka')
+  await note.fill('tajne')
+  await page.evaluate(async (path) => {
+    const { openDrafts } = await import(path)
+    openDrafts('kasia')
+    openDrafts('')
+  }, '/src/integrations/drafts.ts')
+  await expect(note).toHaveValue('')
 })

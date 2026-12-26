@@ -83,8 +83,7 @@ function useAttempt<Doc extends { version: string }, V extends Values>(save: Cha
       const header = { 'Idempotency-Key': id }
       return answer(save.creates ? save.send(values, header) : save.send(values, { ...header, 'If-Match': `"${version}"` }))
     },
-    onSuccess: async (saved, { id }) => {
-      await client.cancelQueries({ queryKey })
+    onSuccess: (saved, { id }) => {
       client.setQueryData(queryKey, saved)
       if (readDraft(name)?.sent?.id === id) writeDraft(name, null)
       client.invalidateQueries().catch(reportError)
