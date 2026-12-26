@@ -166,15 +166,15 @@ test('ORD-22 spóźniony odczyt sprzed zapisu nie cofa tego, co zapisano', async
   const note = page.getByLabel('Notatka')
   await page.goto(screen)
   await expect(note).toHaveValue('')
-  const late = gate()
+  const [old, late] = [gate(), gate()]
   await page.route(`**/api${document}`, async (route) => {
-    const old = await route.fetch()
+    const response = await route.fetch({ maxRetries: 3 })
+    old.open()
     await late.opened
-    await route.fulfill({ response: old })
+    await route.fulfill({ response })
   }, { times: 1 })
-  const asked = page.waitForRequest(`**/api${document}`)
   await comeBack(page)
-  await asked
+  await old.opened
   await note.fill('Nowa')
   await page.getByRole('button', { name: 'Zapisz notatkę' }).click()
   await expect(page.getByText(/^Zapisano notatkę/)).toBeVisible()
