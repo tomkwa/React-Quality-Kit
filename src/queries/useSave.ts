@@ -10,6 +10,7 @@ type Common<Doc> = { document: string; action: string; load: (signal: AbortSigna
 
 type Change<Doc, V> = Common<Doc> & {
   creates?: false
+  isAction?: boolean
   fields: (doc: Doc) => V
   send: (values: V, header: SaveId & { 'If-Match': string }) => Answer<Doc>
 }
@@ -167,7 +168,7 @@ export function useSave<Doc extends { version: string }, V extends Values>(
     values: fields && !isGone ? shownValues(fields, draft) : undefined,
     reload,
     status: statusOf({ ...outcome, draft, version, fields: latest, isDiscarded: discarded === name, openedAt }),
-    sendsUnchanged: save.creates === true || Object.keys(latest).length === 0,
+    sendsUnchanged: save.creates ? !outcome.isSaved : save.isAction === true,
     openedAt,
     draft,
     isOnlyHere: isOnlyHere(name),

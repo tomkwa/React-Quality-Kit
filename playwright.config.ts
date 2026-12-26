@@ -14,5 +14,5 @@ export default defineConfig({
     { name: 'ipad-poziomo', use: devices['iPad Pro 11 landscape'] },
     { name: 'ipad-pionowo', use: devices['iPad Pro 11'] },
   ],
-  webServer: { command: `npm run dev -- --port ${port} --strictPort`, url, reuseExistingServer: false },
+  webServer: { command: `npm run dev -- --config e2e/vite.config.ts --port ${port} --strictPort`, url, reuseExistingServer: false },
 })

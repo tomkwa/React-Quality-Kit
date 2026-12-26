@@ -6,6 +6,7 @@ export type SaveTexts<Field extends string = string> = {
   title: string
   what: string
   labels: Record<Field, string>
+  show?: Partial<Record<Field, (value: string) => string>>
   submit?: string
   once?: string
   refusals?: Record<string, string>
@@ -18,9 +19,11 @@ type Message = { tone: Tone; line: string; icon?: 'check' | 'clock' | 'spinner';
 
 const isShort = (text: string) => text.length <= 40 && !text.includes('\n')
 
-export function changeOf({ draft, latest }: Pick<State, 'draft' | 'latest'>, field: string) {
-  const [before = '', now = ''] = [draft?.base[field], latest[field]]
-  return isShort(before) && isShort(now) ? `${before || 'puste'} → ${now || 'puste'}` : null
+export const shown = ({ show }: Pick<SaveTexts, 'show'>, field: string, value = '') => (show?.[field] ? show[field](value) : value) || 'puste'
+
+export function changeOf({ draft, latest }: Pick<State, 'draft' | 'latest'>, texts: Pick<SaveTexts, 'show'>, field: string) {
+  const [before, now] = [shown(texts, field, draft?.base[field]), shown(texts, field, latest[field])]
+  return isShort(before) && isShort(now) ? `${before} → ${now}` : null
 }
 
 export const labelOf = (labels: Values, field: string) => labels[field] ?? field
@@ -46,7 +49,7 @@ const refused = ({ form: { refusal }, texts }: About): Message => ({
 
 function others({ form, texts }: About): Message {
   const list = form.others.map((field) => {
-    const change = changeOf(form, field)
+    const change = changeOf(form, texts, field)
     return change ? `${labelOf(texts.labels, field)}: ${change}` : labelOf(texts.labels, field)
   })
   return {

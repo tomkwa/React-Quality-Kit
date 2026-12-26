@@ -15,13 +15,13 @@ function parse(body: string): unknown {
   }
 }
 
-export const mockApi = (): Plugin => ({
-  name: 'mock-api',
+export const mockApi = (path = '/api', answerTo: typeof respond = respond): Plugin => ({
+  name: `mock-api:${path}`,
   configureServer(server) {
-    server.middlewares.use('/api', async (request, response, next) => {
+    server.middlewares.use(path, async (request, response, next) => {
       try {
         const url = new URL(request.url ?? '/', 'http://mock')
-        const [status, body] = respond(request.method ?? 'GET', url, parse(await text(request)), String(request.headers['x-mock-session'] ?? ''), request.headers)
+        const [status, body] = answerTo(request.method ?? 'GET', url, parse(await text(request)), String(request.headers['x-mock-session'] ?? ''), request.headers)
         response.writeHead(status, { 'content-type': 'application/json' }).end(JSON.stringify(body))
       } catch (error) {
         next(error)

@@ -1,4 +1,4 @@
-import { useId, useState, type FormEvent, type ReactNode } from 'react'
+import { useId, useState, type FormEvent, type MouseEvent, type ReactNode } from 'react'
 import { Button } from '@/components/ui/button'
 import { Card, CardAction, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Dialog } from '@/components/ui/dialog'
@@ -6,17 +6,18 @@ import { Icon } from '@/components/ui/icon'
 import { Label } from '@/components/ui/label'
 import type { Status, Values } from '@/domain/draft'
 import type { Form } from '@/queries/useSave'
-import { changeOf, labelOf, messageOf, type SaveTexts } from './saveMessages'
+import { changeOf, labelOf, messageOf, shown, type SaveTexts } from './saveMessages'
 
 type Control = {
   id: string
   value: string
   onChange: (event: { target: { value: string } }) => void
+  'aria-labelledby': string
   'aria-describedby': string
   'aria-invalid': boolean
 }
-type Help = { hint?: string; error?: string | false }
-type Field<Name> = (name: Name, control: (props: Control) => ReactNode, help?: Help) => ReactNode
+type Help = { hint?: string; error?: string | false; isGroup?: boolean }
+type Field<Name> = (name: Name, control: (props: Control, set: (value: string) => void) => ReactNode, help?: Help) => ReactNode
 
 type SaveFormProps<Doc, V extends Values> = {
   form: Form<Doc, V>
@@ -72,10 +73,10 @@ const fieldColors = {
   info: '[&_:is(input,textarea,select)]:border-sky-300 [&_:is(input,textarea,select)]:bg-sky-50/50',
 }
 
-function noteOf(form: Pick<Form<unknown, Values>, 'status' | 'draft' | 'latest' | 'own' | 'others'>, name: string) {
+function noteOf(form: Pick<Form<unknown, Values>, 'status' | 'draft' | 'latest' | 'own' | 'others'>, texts: Pick<SaveTexts, 'show'>, name: string) {
   const { status, own, others } = form
   if (status === 'other' && others.includes(name)) {
-    const change = changeOf(form, name)
+    const change = changeOf(form, texts, name)
     return { tone: 'info', icon: 'info', text: change ? `Zmienił ktoś inny: ${change}` : 'Zmienił ktoś inny' } as const
   }
   if (!own.includes(name) || (status !== 'other' && status !== 'restored')) return null
@@ -87,7 +88,7 @@ function Choice({ label, before, options }: { label: string; before: string; opt
   return (
     <fieldset className="grid gap-3">
       <legend className="mb-2 font-medium">{label}</legend>
-      <p className="rounded-md border bg-muted px-3 py-2 text-sm wrap-anywhere whitespace-pre-wrap text-muted-foreground">Wcześniej było: {before || 'puste'}</p>
+      <p className="rounded-md border bg-muted px-3 py-2 text-sm wrap-anywhere whitespace-pre-wrap text-muted-foreground">Wcześniej było: {before}</p>
       {options.map(({ title, value, meta, isChosen, choose }) => (
         <label
           key={title}
@@ -97,7 +98,7 @@ function Choice({ label, before, options }: { label: string; before: string; opt
             {title}
             <input type="radio" name={group} checked={isChosen} onChange={choose} className="size-5 accent-primary" />
           </span>
-          <span className="text-lg wrap-anywhere whitespace-pre-wrap">{value || 'puste'}</span>
+          <span className="text-lg wrap-anywhere whitespace-pre-wrap">{value}</span>
           <span className="text-[0.8125rem] text-muted-foreground">{meta}</span>
         </label>
       ))}
@@ -111,9 +112,9 @@ type Clash = Pick<Form<unknown, Values>, 'draft' | 'latest' | 'clashes' | 'choos
 const isAsked = ({ status, refusal }: Pick<Form<unknown, Values>, 'status' | 'refusal'>, choice: Choosing) =>
   status === 'clash' && (choice === 'open' || (choice === 'auto' && refusal?.code === 'CHANGED'))
 
-type ClashDialogProps = { form: Clash; labels: Values; show: (next: Choosing) => void; theirs: string[]; setTheirs: (names: string[]) => void }
+type ClashDialogProps = { form: Clash; texts: SaveTexts; show: (next: Choosing) => void; theirs: string[]; setTheirs: (names: string[]) => void }
 
-function ClashDialog({ form, labels, show, theirs, setTheirs }: ClashDialogProps) {
+function ClashDialog({ form, texts, show, theirs, setTheirs }: ClashDialogProps) {
   const [{ draft, latest, clashes, choose }] = useState(form)
   const close = () => show('closed')
   return (
@@ -146,11 +147,11 @@ function ClashDialog({ form, labels, show, theirs, setTheirs }: ClashDialogProps
         return (
           <Choice
             key={name}
-            label={labelOf(labels, name)}
-            before={draft?.base[name] ?? ''}
+            label={labelOf(texts.labels, name)}
+            before={shown(texts, name, draft?.base[name])}
             options={[
-              { title: 'Zostaw moją wartość', value: draft?.mine[name] ?? '', meta: 'Twoja zmiana', isChosen: !theirs.includes(name), choose: () => setTheirs(rest) },
-              { title: 'Użyj zapisanej wartości', value: latest[name] ?? '', meta: 'Zapisał ktoś inny', isChosen: theirs.includes(name), choose: () => setTheirs([...rest, name]) },
+              { title: 'Zostaw moją wartość', value: shown(texts, name, draft?.mine[name]), meta: 'Twoja zmiana', isChosen: !theirs.includes(name), choose: () => setTheirs(rest) },
+              { title: 'Użyj zapisanej wartości', value: shown(texts, name, latest[name]), meta: 'Zapisał ktoś inny', isChosen: theirs.includes(name), choose: () => setTheirs([...rest, name]) },
             ]}
           />
         )
@@ -226,11 +227,13 @@ function Bar({ message: { tone, icon, line }, blocked, children }: { message: Me
   )
 }
 
-function FieldRow({ id, label, note, help: { hint, error }, children }: { id: string; label: string; note: ReturnType<typeof noteOf>; help: Help; children: ReactNode }) {
+function FieldRow({ id, label, note, help: { hint, error, isGroup }, children }: { id: string; label: string; note: ReturnType<typeof noteOf>; help: Help; children: ReactNode }) {
   return (
     <div className={`grid content-start gap-2 ${note ? fieldColors[note.tone] : ''}`}>
       <div className="flex min-h-7 flex-wrap items-center justify-between gap-2">
-        <Label htmlFor={id}>{label}</Label>
+        <Label id={`${id}-label`} htmlFor={isGroup ? undefined : id}>
+          {label}
+        </Label>
         <div id={`${id}-note`}>
           {note && (
             <Badge tone={note.tone} icon={note.icon}>
@@ -250,20 +253,24 @@ function FieldRow({ id, label, note, help: { hint, error }, children }: { id: st
 function canSend({ status, sendsUnchanged }: { status: Status; sendsUnchanged: boolean }, isBlocked: boolean) {
   if (status === 'unknown' || status === 'clash') return true
   if (locked.has(status) || isBlocked) return false
-  return discardable.has(status) || (sendsUnchanged && status !== 'saved')
+  return discardable.has(status) || sendsUnchanged
 }
 
 type DockProps = Pick<SaveFormProps<unknown, Values>, 'blocked' | 'amount'> & { form: Omit<Form<unknown, Values>, 'change'>; texts: SaveTexts; isReady: boolean }
 
+const ignoreSecondClick = (event: MouseEvent) => {
+  if (event.detail > 1) event.preventDefault()
+}
+
 function Dock({ form, texts, blocked = false, amount, isReady }: DockProps) {
-  const { status, discard } = form
+  const { status, draft, discard } = form
   const message = messageOf({ form, texts, amount })
   return (
     <div data-slot="save-bar" className="sticky bottom-0 z-10 border-t bg-background shadow-[0_-4px_16px_rgb(0_0_0/5%)]">
       {message.title && <Panel message={message} isAlert={!calm.has(status)} />}
       <Bar message={message} blocked={!keepsLine.has(status) && blocked}>
-        {discardable.has(status) && <DiscardButton discard={discard} />}
-        <Button type="submit" focusableWhenDisabled disabled={!isReady} className="h-11 min-w-43 px-4 aria-disabled:pointer-events-none aria-disabled:opacity-50">
+        {draft && discardable.has(status) && <DiscardButton discard={discard} />}
+        <Button type="submit" focusableWhenDisabled disabled={!isReady} onClick={ignoreSecondClick} className="h-11 min-w-43 px-4 aria-disabled:pointer-events-none aria-disabled:opacity-50">
           {message.action}
         </Button>
       </Bar>
@@ -283,16 +290,20 @@ function DocumentForm<Doc, V extends Values>({ form, texts, blocked = false, amo
   const isReady = canSend(form, Boolean(blocked))
 
   const fieldOf =
-    (shown: V): Field<keyof V & string> =>
+    (visible: V): Field<keyof V & string> =>
     (name, control, help = {}) => (
-      <FieldRow id={`${id}${name}`} label={texts.labels[name]} note={noteOf(form, name)} help={help}>
-        {control({
-          id: `${id}${name}`,
-          value: shown[name] ?? '',
-          onChange: (event) => change(name, event.target.value),
-          'aria-describedby': `${id}${name}-help ${id}${name}-note`,
-          'aria-invalid': Boolean(help.error),
-        })}
+      <FieldRow id={`${id}${name}`} label={texts.labels[name]} note={noteOf(form, texts, name)} help={help}>
+        {control(
+          {
+            id: `${id}${name}`,
+            value: visible[name] ?? '',
+            onChange: (event) => change(name, event.target.value),
+            'aria-labelledby': `${id}${name}-label`,
+            'aria-describedby': `${id}${name}-help ${id}${name}-note`,
+            'aria-invalid': Boolean(help.error),
+          },
+          (value) => change(name, value),
+        )}
       </FieldRow>
     )
 
@@ -331,7 +342,7 @@ function DocumentForm<Doc, V extends Values>({ form, texts, blocked = false, amo
         </Card>
       </main>
       {(values || (form.draft?.sent && form.problem !== 'loading')) && <Dock form={form} texts={texts} blocked={blocked} amount={amount} isReady={isReady} />}
-      {isAsked(form, choice) && <ClashDialog form={form} labels={texts.labels} show={setChoice} theirs={theirs} setTheirs={setTheirs} />}
+      {isAsked(form, choice) && <ClashDialog form={form} texts={texts} show={setChoice} theirs={theirs} setTheirs={setTheirs} />}
     </form>
   )
 }

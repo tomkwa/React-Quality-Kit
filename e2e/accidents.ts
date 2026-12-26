@@ -4,17 +4,18 @@ import { checkScreen, expect, test } from './test.ts'
 
 type Screen = {
   open: (request: APIRequestContext) => Promise<{ screen: string; document: string }>
-  fill: (page: Page) => Promise<unknown>
+  fill?: (page: Page) => Promise<unknown>
   submit: string
   saved: Record<string, unknown>
   done?: RegExp
-  someoneElse?: { method: string; path: string; data: Record<string, string | number> }
+  someoneElse?: { method: string; path: string; data: Record<string, unknown> }
 }
 
 const finish = (page: Page) => page.getByRole('button', { name: 'Sprawdź i dokończ' })
 const discard = (page: Page) => page.getByRole('button', { name: 'Odrzuć moje zmiany' })
 const fields = (page: Page) => page.locator('form fieldset').locator('input, select, textarea')
-const typed = (page: Page) => fields(page).evaluateAll((all) => all.map((field) => (field as HTMLInputElement).value))
+const typed = (page: Page) =>
+  fields(page).evaluateAll((all) => (all as HTMLInputElement[]).map(({ type, checked, value }) => (type === 'checkbox' || type === 'radio' ? checked : value)))
 export const drafts = (page: Page) => page.evaluate(() => Object.keys(localStorage).filter((key) => key.startsWith('draft:')))
 
 // The development server closes idle connections, which Playwright reports as ECONNRESET.
@@ -47,7 +48,7 @@ export async function change(request: APIRequestContext, document: string, { met
   expect((await request.fetch(`/api${document}${path}`, { method, data, headers, maxRetries })).status()).toBe(200)
 }
 
-async function isUnsure(page: Page, values: string[]) {
+async function isUnsure(page: Page, values: unknown[]) {
   await expect(page.getByRole('alert')).toContainText('Nie wiemy, czy udało się zapisać')
   await expect(finish(page)).toBeEnabled()
   expect(await typed(page)).toEqual(values)
@@ -56,7 +57,7 @@ async function isUnsure(page: Page, values: string[]) {
   await checkScreen(page)
 }
 
-// Every accident a save can have, on the screen of one feature. The effect is checked by reading the document back, so API_URL runs the same scenarios on the real API.
+// Every accident a save can have, on the screen of one feature. An action that nothing is typed for leaves out `fill`. The effect is checked by reading the document back, so API_URL runs the same scenarios on the real API.
 export function accidents(name: string, { open, fill, submit, saved, done = /^Zapisano /, someoneElse }: Screen) {
   const button = (page: Page) => page.getByRole('button', { name: submit })
 
@@ -71,7 +72,7 @@ export function accidents(name: string, { open, fill, submit, saved, done = /^Za
       await checkScreen(tab)
     }
     const write = async () => {
-      await fill(page)
+      await fill?.(page)
       await expect(button(page)).toBeEnabled()
       await checkScreen(page)
       return typed(page)
@@ -239,7 +240,7 @@ export function accidents(name: string, { open, fill, submit, saved, done = /^Za
       expect(sent[2]).toEqual(sent[0])
     })
 
-    test('porzucone nie wraca', async ({ page }) => {
+    if (fill) test('porzucone nie wraca', async ({ page }) => {
       const { screen, write, savedTimes, untouched } = await start(page)
       await write()
       await discard(page).click()
@@ -255,7 +256,7 @@ export function accidents(name: string, { open, fill, submit, saved, done = /^Za
       await savedTimes(0)
     })
 
-    test('wpisane wraca po odświeżeniu i po zamknięciu karty, a zapisane już nie', async ({ page, context }) => {
+    if (fill) test('wpisane wraca po odświeżeniu i po zamknięciu karty, a zapisane już nie', async ({ page, context }) => {
       const { screen, visit, write, isSaved } = await start(page)
       const values = await write()
       await page.reload()
@@ -300,7 +301,7 @@ export function accidents(name: string, { open, fill, submit, saved, done = /^Za
         expect(await typed(page)).toEqual(values)
         await savedTimes(1)
         await checkScreen(page)
-        await page.getByRole('button', { name: /^Zapisz (moją zmianę|wybraną wartość)$/ }).click()
+        await page.getByRole('button', { name: /^Zapisz (moją zmianę|wybraną wartość)$/ }).or(button(page)).click()
         await isSaved(page, 2)
       })
   })
