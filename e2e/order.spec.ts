@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import type { APIRequestContext, Page } from '@playwright/test'
-import { accidents, change, comeBack, drafts, loseAnswer, onSave } from './accidents.ts'
+import { accidents, change, comeBack, drafts, gate, loseAnswer, onSave } from './accidents.ts'
 import { checkScreen, expect, test } from './test.ts'
 
 async function newOrder(request: APIRequestContext) {
@@ -166,10 +166,10 @@ test('ORD-22 spóźniony odczyt sprzed zapisu nie cofa tego, co zapisano', async
   const note = page.getByLabel('Notatka')
   await page.goto(screen)
   await expect(note).toHaveValue('')
-  let release = () => {}
+  const late = gate()
   await page.route(`**/api${document}`, async (route) => {
     const old = await route.fetch()
-    await new Promise<void>((resolve) => (release = resolve))
+    await late.opened
     await route.fulfill({ response: old })
   }, { times: 1 })
   const asked = page.waitForRequest(`**/api${document}`)
@@ -178,7 +178,7 @@ test('ORD-22 spóźniony odczyt sprzed zapisu nie cofa tego, co zapisano', async
   await note.fill('Nowa')
   await page.getByRole('button', { name: 'Zapisz notatkę' }).click()
   await expect(page.getByText(/^Zapisano notatkę/)).toBeVisible()
-  release()
+  late.open()
   await page.waitForTimeout(300)
   await expect(note).toHaveValue('Nowa')
   await expect(page.getByText(/^Zapisano notatkę/)).toBeVisible()
@@ -206,10 +206,10 @@ test('ORD-24 spóźniona odpowiedź w jednej karcie nie kasuje tego, co człowie
   const { screen } = await newOrder(page.request)
   const second = await context.newPage()
   for (const tab of [page, second]) await tab.goto(screen)
-  let release = () => {}
+  const late = gate()
   await onSave(page, async (route) => {
     const response = await route.fetch()
-    await new Promise<void>((resolve) => (release = resolve))
+    await late.opened
     await route.fulfill({ response })
   })
   await page.getByLabel('Notatka').fill('pierwsza')
@@ -217,7 +217,7 @@ test('ORD-24 spóźniona odpowiedź w jednej karcie nie kasuje tego, co człowie
   await second.getByRole('button', { name: 'Sprawdź i dokończ' }).click()
   await expect(second.getByText(/^Zapisano notatkę/)).toBeVisible()
   await second.getByLabel('Notatka').fill('druga')
-  release()
+  late.open()
   await expect(page.getByRole('button', { name: 'Zapisywanie…' })).toHaveCount(0)
   await expect(page.getByLabel('Notatka')).toHaveValue('druga')
   expect(await memory(second)).toContain('druga')

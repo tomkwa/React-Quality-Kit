@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import type { Page } from '@playwright/test'
-import { accidents, drafts, onSave } from './accidents.ts'
+import { accidents, drafts, gate, onSave } from './accidents.ts'
 import { expect, test } from './test.ts'
 
 const order = (page: Page) => page.getByRole('button', { name: 'Zamów' })
@@ -99,16 +99,16 @@ test('ORD-07 nie da się zamówić, gdy cena do zapłaty jeszcze się liczy', as
   await price(page).fill('100')
   await expect(order(page)).toBeEnabled()
   const sent = await onSave(page, (route) => route.continue())
-  let answer = () => {}
+  const answer = gate()
   await page.route('**/api/orders/quote', async (route) => {
-    await new Promise<void>((resolve) => (answer = resolve))
+    await answer.opened
     await route.continue()
   })
   await price(page).fill('200')
   await expect(order(page)).toBeDisabled()
   await expect(page.getByText('Czekamy na cenę do zapłaty')).toBeVisible()
   await price(page).press('Enter')
-  answer()
+  answer.open()
   await expect(page.getByLabel('Do zapłaty')).toHaveText('200,00 zł')
   await expect(order(page)).toBeEnabled()
   expect(sent).toEqual([])

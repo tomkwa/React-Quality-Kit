@@ -35,6 +35,13 @@ export async function onSave(page: Page, handler: (route: Route, turn: number) =
   return sent
 }
 
+// Holds an answer back until the scenario lets it go, however late the request comes.
+export function gate() {
+  let open = () => {}
+  const opened = new Promise<void>((resolve) => (open = resolve))
+  return { open, opened }
+}
+
 const pass = (route: Route) => route.continue()
 export const loseAnswer = async (route: Route) => {
   await route.fetch()
