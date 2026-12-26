@@ -229,12 +229,14 @@ test('ORD-25 zepsuty wpis w pamięci przeglądarki nie psuje ekranu', async ({ p
   const { screen, document } = await newOrder(page.request)
   await page.goto(screen)
   const good = { version: '1.0', base: { note: '' }, mine: { note: 'x' }, sent: null, at: Date.now() }
-  for (const broken of [{ at: good.at }, { ...good, mine: { note: 5 } }, { ...good, base: null }, { ...good, sent: { id: 1 } }, { ...good, version: 1 }, 'x', null]) {
-    await page.evaluate(([name, value]) => localStorage.setItem(`draft::${name}/note`, JSON.stringify(value)), [document.slice(1), broken] as const)
-    await page.reload()
-    await expect(page.getByLabel('Notatka')).toHaveValue('')
-    expect(await drafts(page)).toEqual([])
-  }
+  const broken = [{ at: good.at }, { ...good, mine: { note: 5 } }, { ...good, base: null }, { ...good, sent: { id: 1 } }, { ...good, version: 1 }, 'x', null]
+  await page.evaluate(
+    ([names, values]) => values.forEach((value, index) => localStorage.setItem(`draft::${names[index] ?? `orders/${index}`}/note`, JSON.stringify(value))),
+    [[document.slice(1)], broken] as const,
+  )
+  await page.reload()
+  await expect(page.getByLabel('Notatka')).toHaveValue('')
+  expect(await drafts(page)).toEqual([])
 })
 
 test('ORD-26 zmiana osoby kasuje też szkic, który żył tylko w tej karcie', async ({ page }) => {
