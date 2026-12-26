@@ -1,0 +1,96 @@
+import { isDeepStrictEqual } from 'node:util'
+import { Ajv2020 } from 'ajv/dist/2020.js'
+
+type Answer = [number, object]
+type Session<State> = { state: State; accepted: Map<string, number>; saves: Map<string, { content: string; document: string }> }
+export type Request<State> = { params: Record<string, string>; query: URLSearchParams; body: any; state: State }
+
+const pointer = (keys: string[]) => keys.map((key) => '/' + encodeURIComponent(key.replaceAll('~', '~0').replaceAll('/', '~1'))).join('')
+const json = ['content', 'application/json', 'schema']
+
+// Keeps the agreement with the real API. The version of a document is 1.<number of saves that changed it>. A handler only says what a read shows and what a write changes:
+// a write returns nothing when it is done, or the code of the rule that refused it.
+export function createApi<State>(contract: any, createState: () => State, answer: (route: string, request: Request<State>) => object | string | undefined) {
+  const ajv = new Ajv2020({ strict: false }).addSchema(contract, 'api')
+  const fits = (keys: string[], value: unknown) => ajv.validate({ $ref: `api#${pointer(keys)}` }, value)
+
+  // Every browser test names its own session, so tests running side by side never share data.
+  const sessions = new Map<string, Session<State>>()
+  function sessionOf(name: string) {
+    const session = sessions.get(name) ?? { state: createState(), accepted: new Map(), saves: new Map() }
+    sessions.set(name, session)
+    return session
+  }
+
+  function find(method: string, pathname: string) {
+    for (const [path, operations] of Object.entries<any>(contract.paths)) {
+      const match = new RegExp(`^${path.replaceAll(/\{(\w+)\}/g, '(?<$1>[^/]+)')}$`).exec(pathname)
+      const operation = match && operations[method.toLowerCase()]
+      if (operation) return { path, operation, keys: ['paths', path, method.toLowerCase()], params: Object.fromEntries(Object.entries(match.groups ?? {}).map(([name, value]) => [name, decodeURIComponent(value)])) }
+    }
+    return undefined
+  }
+  type Found = NonNullable<ReturnType<typeof find>>
+
+  function isValid({ operation, keys, params }: Found, query: URLSearchParams, headers: Record<string, unknown>, body: unknown) {
+    const sources: Record<string, (name: string) => unknown> = { path: (name) => params[name], query: (name) => query.get(name) ?? undefined, header: (name) => headers[name.toLowerCase()] }
+    const good = (operation.parameters ?? []).every((parameter: any, index: number) => {
+      const place = parameter.$ref ? parameter.$ref.slice(2).split('/') : [...keys, 'parameters', String(index)]
+      const { name, in: source, required } = place.reduce((node: any, key: string) => node[key], contract)
+      const value = sources[source]?.(name)
+      return value === undefined ? !required : fits([...place, 'schema'], value)
+    })
+    return good && (!operation.requestBody || fits([...keys, 'requestBody', ...json], body))
+  }
+
+  // An address belongs to the document it starts with: /orders/7/note to /orders/7. A new order gets the address it will be read from.
+  function documentOf(path: string, pathname: string, body: any) {
+    const end = path.split('/').findIndex((part) => part.startsWith('{'))
+    if (end > 0) return pathname.split('/').slice(0, end + 1).join('/')
+    const id = Object.keys(contract.paths).find((other) => other.startsWith(`${path}/{`) && !other.includes('/', path.length + 1))?.slice(path.length + 2, -1)
+    if (!id) throw new Error(`The contract has no address to read what ${path} creates`)
+    return `${path}/${encodeURIComponent(body[id])}`
+  }
+
+  function checked({ operation, path, keys }: Found, data: object, version: string): Answer {
+    const place = [...keys, 'responses', '200', ...json]
+    const full = fits(place, data) ? data : { ...data, version }
+    if (!fits(place, full)) throw new Error(`The answer of ${path} breaks the contract: ${ajv.errorsText()} ${JSON.stringify(operation.responses)}`)
+    return [200, full]
+  }
+
+  return function respond(method: string, url: URL, body: unknown, name = '', headers: Record<string, unknown> = {}): Answer {
+    const { pathname, searchParams: query } = url
+    const session = sessionOf(name)
+    const found = find(method, pathname)
+    if (!found) return [404, { error: 'NOT_FOUND' }]
+    if (!isValid(found, query, headers, body)) return [400, { error: 'INVALID_REQUEST' }]
+    const { path, operation, params } = found
+    const run = (state: State) => answer(`${method} ${path}`, { params, query, body, state })
+    const versionOf = (document: string) => `1.${session.accepted.get(document) ?? 0}`
+
+    if (method === 'GET' || operation['x-writes-nothing']) {
+      const data = run(session.state)
+      return typeof data === 'object' ? checked(found, data, versionOf(path.includes('{') ? documentOf(path, pathname, body) : '')) : [404, { error: 'NOT_FOUND' }]
+    }
+
+    const read = (document: string) => respond('GET', new URL(document, url), undefined, name)
+    const id = String(headers['idempotency-key'])
+    const content = JSON.stringify([method, pathname, headers['if-match'], body])
+    const earlier = session.saves.get(id)
+    if (earlier) return earlier.content === content ? read(earlier.document) : [409, { error: 'SAVE_ID_REUSED' }]
+    const document = documentOf(path, pathname, body)
+    if (path.includes('{')) {
+      const seen = read(document)
+      if (seen[0] !== 200) return seen
+      if (headers['if-match'] !== `"${versionOf(document)}"`) return [412, { error: 'CHANGED' }]
+    }
+    const state = structuredClone(session.state)
+    const refusal = run(state)
+    if (typeof refusal === 'string') return [409, { error: refusal }]
+    if (!isDeepStrictEqual(state, session.state)) session.accepted.set(document, (session.accepted.get(document) ?? 0) + 1)
+    session.state = state
+    session.saves.set(id, { content, document })
+    return read(document)
+  }
+}

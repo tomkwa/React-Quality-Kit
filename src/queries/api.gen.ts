@@ -16,7 +16,10 @@ export interface paths {
         post: {
             parameters: {
                 query?: never;
-                header?: never;
+                header: {
+                    /** @description The number of this save. A repeat sends the same one. */
+                    "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+                };
                 path?: never;
                 cookie?: never;
             };
@@ -30,18 +33,13 @@ export interface paths {
                 };
             };
             responses: {
-                /** @description Default Response */
+                /** @description The whole order */
                 200: {
                     headers: {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": {
-                            orderId: string;
-                            amountCents: number;
-                            /** @enum {string} */
-                            status: "invoiced";
-                        };
+                        "application/json": components["schemas"]["Order"];
                     };
                 };
             };
@@ -96,12 +94,112 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/orders/{orderId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    orderId: components["parameters"]["OrderId"];
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description The whole order */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Order"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/orders/{orderId}/note": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: {
+            parameters: {
+                query?: never;
+                header: {
+                    /** @description The number of this save. A repeat sends the same one. */
+                    "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+                    /** @description The version the person saw, in quotes. */
+                    "If-Match": components["parameters"]["IfMatch"];
+                };
+                path: {
+                    orderId: components["parameters"]["OrderId"];
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        note: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description The whole order */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Order"];
+                    };
+                };
+            };
+        };
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
-    schemas: never;
+    schemas: {
+        Order: {
+            orderId: string;
+            amountCents: number;
+            note: string;
+            /** @enum {string} */
+            invoice: "issued" | "waiting" | "stuck";
+            version: string;
+        };
+    };
     responses: never;
-    parameters: never;
+    parameters: {
+        OrderId: string;
+        /** @description The number of this save. A repeat sends the same one. */
+        IdempotencyKey: string;
+        /** @description The version the person saw, in quotes. */
+        IfMatch: string;
+    };
     requestBodies: never;
     headers: never;
     pathItems: never;

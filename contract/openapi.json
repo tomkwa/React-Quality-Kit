@@ -5,11 +5,85 @@
     "version": "1"
   },
   "components": {
-    "schemas": {}
+    "schemas": {
+      "Order": {
+        "type": "object",
+        "required": [
+          "orderId",
+          "amountCents",
+          "note",
+          "invoice",
+          "version"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "orderId": {
+            "type": "string"
+          },
+          "amountCents": {
+            "type": "integer"
+          },
+          "note": {
+            "type": "string"
+          },
+          "invoice": {
+            "type": "string",
+            "enum": [
+              "issued",
+              "waiting",
+              "stuck"
+            ]
+          },
+          "version": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "parameters": {
+      "OrderId": {
+        "name": "orderId",
+        "in": "path",
+        "required": true,
+        "schema": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "\\S",
+          "not": {
+            "pattern": "[\\u0000\\uD800-\\uDFFF]"
+          }
+        }
+      },
+      "IdempotencyKey": {
+        "name": "Idempotency-Key",
+        "in": "header",
+        "required": true,
+        "description": "The number of this save. A repeat sends the same one.",
+        "schema": {
+          "type": "string",
+          "pattern": "^[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}$"
+        }
+      },
+      "IfMatch": {
+        "name": "If-Match",
+        "in": "header",
+        "required": true,
+        "description": "The version the person saw, in quotes.",
+        "schema": {
+          "type": "string",
+          "pattern": "^\"[^\"]+\"$"
+        }
+      }
+    }
   },
   "paths": {
     "/orders": {
       "post": {
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
         "requestBody": {
           "required": true,
           "content": {
@@ -47,31 +121,11 @@
         },
         "responses": {
           "200": {
-            "description": "Default Response",
+            "description": "The whole order",
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "required": [
-                    "orderId",
-                    "amountCents",
-                    "status"
-                  ],
-                  "additionalProperties": false,
-                  "properties": {
-                    "orderId": {
-                      "type": "string"
-                    },
-                    "amountCents": {
-                      "type": "integer"
-                    },
-                    "status": {
-                      "type": "string",
-                      "enum": [
-                        "invoiced"
-                      ]
-                    }
-                  }
+                  "$ref": "#/components/schemas/Order"
                 }
               }
             }
@@ -81,6 +135,7 @@
     },
     "/orders/quote": {
       "post": {
+        "x-writes-nothing": "Only calculates the price.",
         "requestBody": {
           "required": true,
           "content": {
@@ -123,6 +178,77 @@
                       "type": "integer"
                     }
                   }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/orders/{orderId}": {
+      "get": {
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/OrderId"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The whole order",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Order"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/orders/{orderId}/note": {
+      "put": {
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/OrderId"
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "$ref": "#/components/parameters/IfMatch"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "note"
+                ],
+                "additionalProperties": false,
+                "properties": {
+                  "note": {
+                    "type": "string",
+                    "not": {
+                      "pattern": "[\\u0000\\uD800-\\uDFFF]"
+                    },
+                    "maxLength": 500
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The whole order",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Order"
                 }
               }
             }

@@ -1,35 +1,32 @@
-import type { paths } from '../src/queries/api.gen.ts'
+import type { components, paths } from '../src/queries/api.gen.ts'
+import type { Request } from './api.ts'
 
-type Body<Path extends keyof paths> = paths[Path]['post']['requestBody']['content']['application/json']
-type Answer<Path extends keyof paths> = paths[Path]['post']['responses'][200]['content']['application/json']
+type Price = paths['/orders/quote']['post']['requestBody']['content']['application/json']
+type Order = Omit<components['schemas']['Order'], 'version'>
 
-export const createState = () => ({ orders: new Map<string, Body<'/orders'>>() })
-export type State = ReturnType<typeof createState>
+export const createState = () => ({ orders: new Map<string, { price: Price; note: string }>() })
+type State = ReturnType<typeof createState>
 
-const due = ({ amountCents, discountPct = 0 }: Body<'/orders/quote'>) => Math.floor((amountCents * (100 - discountPct) + 50) / 100)
+const due = ({ amountCents, discountPct = 0 }: Price) => Math.floor((amountCents * (100 - discountPct) + 50) / 100)
 
-function quote(body: Body<'/orders/quote'>): [number, Answer<'/orders/quote'>] {
-  return [200, { amountCents: due(body) }]
-}
-
-function place({ orders }: State, body: Body<'/orders'>): [number, Answer<'/orders'> | { error: string }] {
-  const saved = orders.get(body.orderId) ?? body
-  if (saved.amountCents !== body.amountCents || (saved.discountPct ?? 0) !== (body.discountPct ?? 0)) {
-    return [409, { error: 'ORDER_CONFLICT' }]
-  }
-  orders.set(body.orderId, body)
-  return [200, { orderId: body.orderId, amountCents: due(body), status: 'invoiced' }]
-}
-
-type Request = { params: Record<string, string>; query: URLSearchParams; body: any; state: State }
-
-export function answer(route: string, { body, state }: Request): [number, object] {
+export function answer(route: string, { params: { orderId = '' }, body, state: { orders } }: Request<State>): object | string | undefined {
+  const order = orders.get(orderId)
   switch (route) {
     case 'POST /orders/quote':
-      return quote(body)
-    case 'POST /orders':
-      return place(state, body)
+      return { amountCents: due(body) }
+    case 'POST /orders': {
+      const { orderId: id, amountCents, discountPct = 0 } = body
+      const taken = orders.get(id)
+      if (taken && (taken.price.amountCents !== amountCents || taken.price.discountPct !== discountPct)) return 'ORDER_CONFLICT'
+      orders.set(id, taken ?? { price: { amountCents, discountPct }, note: '' })
+      return undefined
+    }
+    case 'GET /orders/{orderId}':
+      return order && ({ orderId, amountCents: due(order.price), note: order.note, invoice: 'issued' } satisfies Order)
+    case 'PUT /orders/{orderId}/note':
+      if (order) order.note = body.note
+      return undefined
     default:
-      return [404, { error: 'NOT_FOUND' }]
+      throw new Error(`No handler for ${route}`)
   }
 }
