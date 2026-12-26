@@ -49,22 +49,61 @@ const missingAsNull = (error: unknown) => {
   throw error
 }
 const isTransient = (error: Error) => !(error instanceof ApiError) || error.status >= 500
-const refusalOf = (error: Error | null, repeated = false) => (error instanceof ApiError && isNotSaved(error, repeated) ? error : null)
+const refusalOf = (error: Error | null, attempt: { mine: Values; repeated: boolean } | undefined) =>
+  error instanceof ApiError && attempt && isNotSaved(error, attempt.repeated) ? { status: error.status, code: error.code, mine: attempt.mine } : null
 const pick = (values: Values, names: string[]) => Object.fromEntries(Object.entries(values).filter(([name]) => names.includes(name)))
 const nothing: Values = {}
 
-function useDocument<Doc, V>(save: Change<Doc, V> | Create<Doc, V>) {
+function useDocument<Doc extends { version: string }, V>(save: Change<Doc, V> | Create<Doc, V>, queryKey: string[]) {
   const { load } = save
-  const queryKey = ['document', save.document]
-  const query = useQuery({
+  const { data: doc, isPending } = useQuery({
     queryKey,
     queryFn: ({ signal }) => answer(load(signal)).catch(missingAsNull),
     retry: (count, error) => isTransient(error) && count < 3,
   })
-  const doc = query.data
-  const problem = query.isPending ? 'loading' : doc === null ? 'missing' : 'failed'
-  if (save.creates) return { queryKey, query, problem, doc, fields: doc === undefined ? undefined : save.fields() } as const
-  return { queryKey, query, problem, doc, fields: doc ? save.fields(doc) : undefined } as const
+  const problem = isPending ? 'loading' : doc === null ? 'missing' : 'failed'
+  const version = doc ? doc.version : null
+  if (save.creates) return { version, problem, doc: doc && null, existing: doc, fields: doc === undefined ? undefined : save.fields() } as const
+  return { version, problem, doc, existing: null, fields: doc ? save.fields(doc) : undefined } as const
+}
+
+function useAttempt<Doc, V extends Values>(save: Change<Doc, V> | Create<Doc, V>, name: string, queryKey: string[]) {
+  const client = useQueryClient()
+  const mutationKey = ['save', name]
+  const isSavingAnywhere = useIsMutating({ mutationKey }) > 0
+  const isWaiting = (id: string) => readDraft(name)?.sent?.id === id
+
+  const mutation = useMutation({
+    mutationKey,
+    mutationFn: ({ version, id, values }: Attempt<V>) => {
+      const header = { 'Idempotency-Key': id }
+      return answer(save.creates ? save.send(values, header) : save.send(values, { ...header, 'If-Match': `"${version}"` }))
+    },
+    onSuccess: async (saved, { id }) => {
+      await client.cancelQueries({ queryKey })
+      client.setQueryData(queryKey, saved)
+      if (isWaiting(id)) writeDraft(name, null)
+      client.invalidateQueries().catch(reportError)
+    },
+    onError: async (error, sent) => {
+      if (!refusalOf(error, sent)) return
+      const stored = readDraft(name)
+      if (stored && isWaiting(sent.id)) writeDraft(name, Object.keys(sent.mine).length > 0 ? { ...stored, sent: null } : null)
+      await client.invalidateQueries({ queryKey })
+    },
+  })
+  const { variables: attempt, error } = mutation
+  return {
+    isRepeated: attempt?.repeated === true,
+    isSaving: mutation.isPending || isSavingAnywhere,
+    isSaved: mutation.isSuccess,
+    savedAt: mutation.submittedAt,
+    refusal: refusalOf(error, attempt),
+    isLoggedOut: error instanceof ApiError && error.status === 401,
+    isBusy: () => client.isMutating({ mutationKey }) > 0,
+    start: mutation.mutate,
+    forget: mutation.reset,
+  }
 }
 
 export function useSave<Doc extends { version: string }, V extends Values>(save: Change<Doc, V>): Form<Doc, V>
@@ -74,73 +113,45 @@ export function useSave<Doc extends { version: string }, V extends Values>(
 ): Form<Doc | null, V> & { created: Doc | null } {
   const client = useQueryClient()
   const name = `${save.document}/${save.action}`
-  const mutationKey = ['save', name]
+  const queryKey = ['document', save.document]
   const [openedAt] = useState(() => Date.now())
   const [discarded, setDiscarded] = useState('')
-  const { queryKey, query, problem, doc, fields } = useDocument(save)
-  const version = doc?.version ?? null
-  const latest = fields ?? nothing
+  const { existing, version, fields, ...shown } = useDocument(save, queryKey)
+  const { isBusy, start, forget, ...outcome } = useAttempt(save, name, queryKey)
   const draft = useDraft(name)
-  const isSavingAnywhere = useIsMutating({ mutationKey }) > 0
-  const isWaiting = (id: string) => readDraft(name)?.sent?.id === id
-
-  const mutation = useMutation({
-    mutationKey,
-    mutationFn: ({ version: seen, id, values }: Attempt<V>) => {
-      const header = { 'Idempotency-Key': id }
-      return answer(save.creates ? save.send(values, header) : save.send(values, { ...header, 'If-Match': `"${seen}"` }))
-    },
-    onSuccess: async (saved, { id }) => {
-      await client.cancelQueries({ queryKey })
-      client.setQueryData(queryKey, saved)
-      if (isWaiting(id)) writeDraft(name, null)
-      client.invalidateQueries().catch(reportError)
-    },
-    onError: async (error, { id, mine, repeated }) => {
-      if (!refusalOf(error, repeated)) return
-      const stored = readDraft(name)
-      if (stored && isWaiting(id)) writeDraft(name, Object.keys(mine).length > 0 ? { ...stored, sent: null } : null)
-      await client.invalidateQueries({ queryKey })
-    },
-  })
-  const { variables: attempt, error, isSuccess: isSaved, submittedAt: savedAt } = mutation
-  const isSaving = mutation.isPending || isSavingAnywhere
-  const isRepeated = attempt?.repeated === true
-  const refusal = refusalOf(error, isRepeated)
-  const { own, clashes, others } = compare(draft ?? { base: latest, mine: nothing }, latest)
+  const latest = fields ?? nothing
+  const { mine, base, sent } = draft ?? { mine: nothing, base: latest, sent: null }
+  const { own, clashes, others } = compare({ base, mine }, latest)
 
   const reload = () => {
     client.invalidateQueries({ queryKey }).catch(reportError)
   }
   const discard = () => {
     writeDraft(name, null)
-    mutation.reset()
+    forget()
     setDiscarded(name)
     reload()
   }
-  const send = (mine: Values) => {
-    if (!fields || client.isMutating({ mutationKey }) > 0) return
+  const send = (chosen: Values) => {
+    if (!fields || isBusy()) return
     const waiting = readDraft(name)
-    const sent = waiting?.sent ?? { id: crypto.randomUUID(), values: merge(fields, mine) }
-    const kept = waiting?.sent ? waiting : { version, base: fields, mine, at: Date.now() }
-    writeDraft(name, { ...kept, sent })
+    const next = waiting?.sent
+      ? { ...waiting, sent: waiting.sent }
+      : { version, base: fields, mine: chosen, sent: { id: crypto.randomUUID(), values: merge(fields, chosen) }, at: Date.now() }
+    writeDraft(name, next)
     setDiscarded('')
-    mutation.mutate({ version: kept.version, id: sent.id, values: merge(fields, sent.values), mine: kept.mine, repeated: kept === waiting })
+    start({ version: next.version, id: next.sent.id, values: merge(fields, next.sent.values), mine: next.mine, repeated: Boolean(waiting?.sent) })
   }
 
   return {
-    doc: save.creates && doc ? null : doc,
-    created: save.creates && doc && !draft?.sent && !isSaving ? doc : null,
-    values: fields && merge(fields, draft?.sent?.values ?? draft?.mine ?? nothing),
-    problem,
+    ...shown,
+    ...outcome,
+    created: sent || outcome.isSaving ? null : (existing ?? null),
+    values: fields && merge(fields, sent ? sent.values : mine),
     reload,
-    status: statusOf({ isSaving, draft, version, fields: latest, attempt, refusal, isSaved, isDiscarded: discarded === name, openedAt }),
-    refusal,
-    isLoggedOut: error instanceof ApiError && error.status === 401,
-    isRepeated,
+    status: statusOf({ ...outcome, draft, version, fields: latest, isDiscarded: discarded === name, openedAt }),
     sendsUnchanged: save.creates === true || Object.keys(latest).length === 0,
     openedAt,
-    savedAt,
     draft,
     latest,
     own,
@@ -148,12 +159,12 @@ export function useSave<Doc extends { version: string }, V extends Values>(
     others,
     change: (field, value) => {
       const now = readDraft(name)
-      if (fields && !isSaving && !now?.sent) writeDraft(name, edit(now, version, fields, field, value, Date.now()))
+      if (fields && !isBusy() && !now?.sent) writeDraft(name, edit(now, version, fields, field, value, Date.now()))
     },
-    submit: () => send(pick(draft?.mine ?? nothing, own)),
+    submit: () => send(pick(mine, own)),
     choose: (theirs) => {
-      const mine = pick(draft?.mine ?? nothing, own.filter((field) => !theirs.includes(field)))
-      if (Object.keys(mine).length > 0) send(mine)
+      const chosen = own.filter((field) => !theirs.includes(field))
+      if (chosen.length > 0) send(pick(mine, chosen))
       else discard()
     },
     discard,

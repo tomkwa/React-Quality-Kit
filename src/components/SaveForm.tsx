@@ -1,4 +1,4 @@
-import { useId, useState, type ReactNode } from 'react'
+import { useId, useState, type FormEvent, type ReactNode } from 'react'
 import { Button } from '@/components/ui/button'
 import { Card, CardAction, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Dialog } from '@/components/ui/dialog'
@@ -6,7 +6,7 @@ import { Icon } from '@/components/ui/icon'
 import { Label } from '@/components/ui/label'
 import type { Status, Values } from '@/domain/draft'
 import type { Form } from '@/queries/useSave'
-import { changeOf, labelOf, messages, type Message, type SaveTexts } from './saveMessages'
+import { changeOf, labelOf, messageOf, type SaveTexts } from './saveMessages'
 
 type Control = {
   id: string
@@ -36,7 +36,9 @@ const colors = {
 const icons = { quiet: null, good: 'check', warn: 'warn', info: 'info', error: 'error' } as const
 
 const locked = new Set<Status>(['saving', 'checking', 'unknown'])
-const settled = new Set<Status>(['saved', 'discarded'])
+const unsure = new Set<Status>(['checking', 'unknown'])
+const calm = new Set<Status>(['restored', 'corrected'])
+const keepsLine = new Set<Status>([...locked, 'saved', 'discarded'])
 const discardable = new Set<Status>(['edited', 'restored', 'other', 'refused', 'corrected'])
 const problems = {
   loading: 'Wczytuję…',
@@ -65,22 +67,19 @@ function Badge({ tone, icon, children }: { tone: 'warn' | 'info'; icon: 'clock' 
   )
 }
 
-type Conflict = Pick<Form<unknown, Values>, 'status' | 'draft' | 'latest' | 'own' | 'others'>
+const fieldColors = {
+  warn: '[&_:is(input,textarea,select)]:border-amber-300 [&_:is(input,textarea,select)]:bg-amber-50/50',
+  info: '[&_:is(input,textarea,select)]:border-sky-300 [&_:is(input,textarea,select)]:bg-sky-50/50',
+}
 
-function FieldBadge({ form, name }: { form: Conflict; name: string }) {
+function noteOf(form: Pick<Form<unknown, Values>, 'status' | 'draft' | 'latest' | 'own' | 'others'>, name: string) {
   const { status, own, others } = form
-  if (status === 'other' && others.includes(name))
-    return (
-      <Badge tone="info" icon="info">
-        Zmienił ktoś inny{changeOf(form, name) && `: ${changeOf(form, name)}`}
-      </Badge>
-    )
+  if (status === 'other' && others.includes(name)) {
+    const change = changeOf(form, name)
+    return { tone: 'info', icon: 'info', text: change ? `Zmienił ktoś inny: ${change}` : 'Zmienił ktoś inny' } as const
+  }
   if (!own.includes(name) || (status !== 'other' && status !== 'restored')) return null
-  return (
-    <Badge tone="warn" icon="clock">
-      {status === 'other' ? 'Twoja zmiana — jeszcze niezapisana' : 'Niezapisana zmiana'}
-    </Badge>
-  )
+  return { tone: 'warn', icon: 'clock', text: status === 'other' ? 'Twoja zmiana — jeszcze niezapisana' : 'Niezapisana zmiana' } as const
 }
 
 function Choice({ label, before, options }: { label: string; before: string; options: { title: string; value: string; meta: string; isChosen: boolean; choose: () => void }[] }) {
@@ -96,7 +95,7 @@ function Choice({ label, before, options }: { label: string; before: string; opt
         >
           <span className="flex items-center justify-between gap-2 text-sm font-semibold">
             {title}
-            <input type="radio" name={group} checked={isChosen} onChange={choose} className="size-5 min-h-0! accent-primary" />
+            <input type="radio" name={group} checked={isChosen} onChange={choose} className="size-5 accent-primary" />
           </span>
           <span className="text-lg wrap-anywhere whitespace-pre-wrap">{value || 'puste'}</span>
           <span className="text-[0.8125rem] text-muted-foreground">{meta}</span>
@@ -106,15 +105,17 @@ function Choice({ label, before, options }: { label: string; before: string; opt
   )
 }
 
-type Choosing = Pick<Form<unknown, Values>, 'draft' | 'latest' | 'clashes' | 'choose'>
+type Choosing = 'auto' | 'open' | 'closed'
+type Clash = Pick<Form<unknown, Values>, 'status' | 'refusal' | 'draft' | 'latest' | 'clashes' | 'choose'>
 
-function ClashDialog({ form, labels, open, show }: { form: Choosing; labels: Values; open: boolean; show: (next: 'auto' | 'closed') => void }) {
+function ClashDialog({ form, labels, choice, show }: { form: Clash; labels: Values; choice: Choosing; show: (next: Choosing) => void }) {
   const [theirs, setTheirs] = useState<string[]>([])
-  const { draft, latest, clashes, choose } = form
+  const { status, refusal, draft, latest, clashes, choose } = form
+  const isAsked = choice === 'open' || (choice === 'auto' && refusal?.code === 'CHANGED')
   const close = () => show('closed')
   return (
     <Dialog
-      open={open}
+      open={status === 'clash' && isAsked}
       onClose={close}
       title="Ktoś zmienił to samo pole"
       footer={
@@ -127,6 +128,7 @@ function ClashDialog({ form, labels, open, show }: { form: Choosing; labels: Val
             className="h-11 px-4"
             onClick={() => {
               show('auto')
+              setTheirs([])
               choose(theirs)
             }}
           >
@@ -191,6 +193,8 @@ function DiscardButton({ discard }: { discard: () => void }) {
   )
 }
 
+type Message = ReturnType<typeof messageOf>
+
 function Panel({ message: { tone, icon, title, text }, isAlert }: { message: Message; isAlert: boolean }) {
   const sign = icon === 'spinner' ? 'warn' : (icon ?? icons[tone])
   return (
@@ -219,87 +223,107 @@ function Bar({ message: { tone, icon, line }, blocked, children }: { message: Me
   )
 }
 
-const canSend = ({ status, sendsUnchanged }: { status: Status; sendsUnchanged: boolean }, isBlocked: boolean) =>
-  status === 'unknown' || status === 'clash' || (!locked.has(status) && !isBlocked && (discardable.has(status) || (sendsUnchanged && status !== 'saved')))
-
-export function SaveForm<Doc, V extends Values>({ form, texts, blocked = false, amount, children }: SaveFormProps<Doc, V>) {
-  const id = useId()
-  const [choice, setChoice] = useState<'auto' | 'open' | 'closed'>('auto')
-  const { doc, values, status, refusal, change } = form
-  const isLocked = locked.has(status)
-  const submit = texts.submit ?? `Zapisz ${texts.what}`
-  const message = messages[status]({ form, texts, amount, submit, once: texts.once ?? 'nic nie zapisze się drugi raz' })
-  const isReady = canSend(form, Boolean(blocked))
-
-  const field: Field<keyof V & string> = (name, control, { hint, error } = {}) => (
-    <div className="grid content-start gap-2">
+function FieldRow({ id, label, note, help: { hint, error }, children }: { id: string; label: string; note: ReturnType<typeof noteOf>; help: Help; children: ReactNode }) {
+  return (
+    <div className={`grid content-start gap-2 ${note ? fieldColors[note.tone] : ''}`}>
       <div className="flex min-h-7 flex-wrap items-center justify-between gap-2">
-        <Label htmlFor={`${id}${name}`}>{texts.labels[name]}</Label>
-        <div id={`${id}${name}-badge`}>
-          <FieldBadge form={form} name={name} />
+        <Label htmlFor={id}>{label}</Label>
+        <div id={`${id}-note`}>
+          {note && (
+            <Badge tone={note.tone} icon={note.icon}>
+              {note.text}
+            </Badge>
+          )}
         </div>
       </div>
-      {control({
-        id: `${id}${name}`,
-        value: values?.[name] ?? '',
-        onChange: (event) => change(name, event.target.value),
-        'aria-describedby': `${id}${name}-help ${id}${name}-badge`,
-        'aria-invalid': Boolean(error),
-      })}
-      <p id={`${id}${name}-help`} className={`text-sm ${error ? 'text-destructive' : 'text-muted-foreground'}`}>
+      {children}
+      <p id={`${id}-help`} className={`text-sm ${error ? 'text-destructive' : 'text-muted-foreground'}`}>
         {error || hint}
       </p>
     </div>
   )
+}
+
+function canSend({ status, sendsUnchanged }: { status: Status; sendsUnchanged: boolean }, isBlocked: boolean) {
+  if (status === 'unknown' || status === 'clash') return true
+  if (locked.has(status) || isBlocked) return false
+  return discardable.has(status) || (sendsUnchanged && status !== 'saved')
+}
+
+type DockProps = Pick<SaveFormProps<unknown, Values>, 'blocked' | 'amount'> & { form: Omit<Form<unknown, Values>, 'change'>; texts: SaveTexts; isReady: boolean }
+
+function Dock({ form, texts, blocked = false, amount, isReady }: DockProps) {
+  const { status, discard } = form
+  const message = messageOf({ form, texts, amount })
+  return (
+    <div data-slot="save-bar" className="sticky bottom-0 z-10 border-t bg-background shadow-[0_-4px_16px_rgb(0_0_0/5%)]">
+      {message.title && <Panel message={message} isAlert={!calm.has(status)} />}
+      <Bar message={message} blocked={!keepsLine.has(status) && blocked}>
+        {discardable.has(status) && <DiscardButton discard={discard} />}
+        <Button type="submit" focusableWhenDisabled disabled={!isReady} className="h-11 min-w-43 px-4 aria-disabled:pointer-events-none aria-disabled:opacity-50">
+          {message.action}
+        </Button>
+      </Bar>
+    </div>
+  )
+}
+
+export function SaveForm<Doc, V extends Values>({ form, texts, blocked = false, amount, children }: SaveFormProps<Doc, V>) {
+  const id = useId()
+  const [choice, setChoice] = useState<Choosing>('auto')
+  const { doc, values, status, change } = form
+  const isReady = canSend(form, Boolean(blocked))
+
+  const fieldOf =
+    (shown: V): Field<keyof V & string> =>
+    (name, control, help = {}) => (
+      <FieldRow id={`${id}${name}`} label={texts.labels[name]} note={noteOf(form, name)} help={help}>
+        {control({
+          id: `${id}${name}`,
+          value: shown[name] ?? '',
+          onChange: (event) => change(name, event.target.value),
+          'aria-describedby': `${id}${name}-help ${id}${name}-note`,
+          'aria-invalid': Boolean(help.error),
+        })}
+      </FieldRow>
+    )
+
+  const save = (event: FormEvent) => {
+    event.preventDefault()
+    if (!isReady) return
+    setChoice(status === 'clash' ? 'open' : 'auto')
+    if (status !== 'clash') form.submit()
+  }
 
   return (
-    <form
-      className="flex min-h-dvh flex-col"
-      noValidate
-      onSubmit={(event) => {
-        event.preventDefault()
-        if (!isReady) return
-        setChoice(status === 'clash' ? 'open' : 'auto')
-        if (status !== 'clash') form.submit()
-      }}
-    >
+    <form className="flex min-h-dvh flex-col" noValidate onSubmit={save}>
       <main className="mx-auto w-full max-w-3xl flex-1 p-6">
         <Card>
           <CardHeader>
             <CardTitle>
               <h1>{texts.title}</h1>
             </CardTitle>
-            {(status === 'unknown' || status === 'checking') && (
-              <CardAction>
+            <CardAction>
+              {unsure.has(status) && (
                 <Badge tone="warn" icon="clock">
                   Pola zablokowane do sprawdzenia
                 </Badge>
-              </CardAction>
-            )}
+              )}
+            </CardAction>
           </CardHeader>
           <CardContent>
             {doc === undefined || values === undefined ? (
               <NotLoaded problem={form.problem} reload={form.reload} hasDraft={form.draft !== null} />
             ) : (
-              <fieldset disabled={isLocked} className="grid gap-6">
-                {children({ doc, field })}
+              <fieldset disabled={locked.has(status)} className="grid gap-6">
+                {children({ doc, field: fieldOf(values) })}
               </fieldset>
             )}
           </CardContent>
         </Card>
       </main>
-      {values && (
-        <div data-slot="save-bar" className="sticky bottom-0 z-10 border-t bg-background shadow-[0_-4px_16px_rgb(0_0_0/5%)]">
-          {message.title && <Panel message={message} isAlert={status !== 'restored' && status !== 'corrected'} />}
-          <Bar message={message} blocked={!isLocked && !settled.has(status) && blocked}>
-            {discardable.has(status) && <DiscardButton discard={form.discard} />}
-            <Button type="submit" focusableWhenDisabled disabled={!isReady} className="h-11 min-w-43 px-4 aria-disabled:pointer-events-none aria-disabled:opacity-50">
-              {message.action ?? submit}
-            </Button>
-          </Bar>
-        </div>
-      )}
-      <ClashDialog form={form} labels={texts.labels} show={setChoice} open={status === 'clash' && (choice === 'open' || (choice === 'auto' && refusal?.code === 'CHANGED'))} />
+      {values && <Dock form={form} texts={texts} blocked={blocked} amount={amount} isReady={isReady} />}
+      <ClashDialog form={form} labels={texts.labels} choice={choice} show={setChoice} />
     </form>
   )
 }

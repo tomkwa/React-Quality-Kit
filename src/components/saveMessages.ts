@@ -14,7 +14,7 @@ export type SaveTexts<Field extends string = string> = {
 type State = Omit<Form<unknown, Values>, 'change'>
 type About = { form: State; texts: SaveTexts; amount: string | undefined; submit: string; once: string }
 type Tone = 'quiet' | 'good' | 'warn' | 'info' | 'error'
-export type Message = { tone: Tone; line: string; icon?: 'check' | 'clock' | 'spinner'; title?: string; text?: string; action?: string }
+type Message = { tone: Tone; line: string; icon?: 'check' | 'clock' | 'spinner'; title?: string; text?: string; action?: string }
 
 const isShort = (text: string) => text.length <= 40 && !text.includes('\n')
 
@@ -62,7 +62,7 @@ function others({ form, texts }: About): Message {
   }
 }
 
-export const messages: Record<Status, (about: About) => Message> = {
+const messages: Record<Status, (about: About) => Message> = {
   clean: () => ({ tone: 'quiet', line: 'Brak niezapisanych zmian' }),
   discarded: () => ({ tone: 'quiet', line: 'Odrzucono zmiany. Widzisz aktualne dane.' }),
   edited: ({ amount }) => ({ tone: 'warn', line: amount ? `${amount} · niezapisane` : 'Masz niezapisane zmiany' }),
@@ -115,4 +115,9 @@ export const messages: Record<Status, (about: About) => Message> = {
     line: 'Zapis wstrzymany — wymagany wybór',
     action: 'Wybierz wartość',
   }),
+}
+
+export function messageOf({ form, texts, amount }: Pick<About, 'form' | 'texts' | 'amount'>) {
+  const { submit = `Zapisz ${texts.what}`, once = 'nic nie zapisze się drugi raz' } = texts
+  return { action: submit, ...messages[form.status]({ form, texts, amount, submit, once }) }
 }

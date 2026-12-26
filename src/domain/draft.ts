@@ -13,7 +13,7 @@ export function merge<V extends Values>(fields: V, stored: Values): V {
   return { ...fields, ...Object.fromEntries(known) }
 }
 
-export const differing = (values: Values, others: Values) => Object.keys(values).filter((name) => values[name] !== others[name])
+const differing = (values: Values, others: Values) => Object.keys(values).filter((name) => values[name] !== others[name])
 
 export function edit(draft: Draft | null, version: string | null, fields: Values, name: string, value: string, at: number): Draft | null {
   const { base, mine, version: seen } = draft ?? { base: fields, mine: {}, version }
@@ -35,40 +35,42 @@ const neverSavedAtFirst = new Set([401, 429])
 export const isNotSaved = ({ status, code }: { status: number; code: string }, repeated: boolean) =>
   (neverSaved.has(status) && code !== 'UNKNOWN') || (neverSavedAtFirst.has(status) && !repeated)
 
-export type Refusal = { status: number; code: string }
+export type Refusal = { status: number; code: string; mine: Values }
 
 type Situation = {
   isSaving: boolean
   draft: Draft | null
   version: string | null
   fields: Values
-  attempt: { repeated: boolean; mine: Values } | undefined
+  isRepeated: boolean
   refusal: Refusal | null
   isSaved: boolean
   isDiscarded: boolean
   openedAt: number
 }
 
-const isCorrected = ({ status }: Refusal, mine: Values, refused: Values) =>
-  (status === 400 || status === 409) && differing(mine, refused).length + differing(refused, mine).length > 0
+const isSame = (values: Values, others: Values) => differing(values, others).length + differing(others, values).length === 0
 
-function statusOfDraft(draft: Draft, { version, fields, attempt, refusal, openedAt }: Situation) {
+function statusOfDraft(draft: Draft, { version, fields, refusal, openedAt }: Situation) {
   const { own, clashes } = compare(draft, fields)
   if (own.length === 0) return null
   if (draft.version !== version) return clashes.length > 0 ? 'clash' : 'other'
-  if (refusal) return isCorrected(refusal, draft.mine, attempt?.mine ?? {}) ? 'corrected' : 'refused'
-  return draft.at < openedAt ? 'restored' : 'edited'
+  if (!refusal) return draft.at < openedAt ? 'restored' : 'edited'
+  const needsOtherData = refusal.status === 400 || refusal.status === 409
+  return needsOtherData && !isSame(draft.mine, refusal.mine) ? 'corrected' : 'refused'
+}
+
+function statusWithoutDraft({ refusal, isSaved, isDiscarded }: Situation) {
+  if (refusal && isSame(refusal.mine, {})) return 'refused'
+  if (isDiscarded) return 'discarded'
+  return isSaved ? 'saved' : 'clean'
 }
 
 export function statusOf(situation: Situation) {
-  const { isSaving, draft, attempt, refusal, isSaved, isDiscarded } = situation
-  if (isSaving) return attempt?.repeated ? 'checking' : 'saving'
+  const { isSaving, isRepeated, draft } = situation
+  if (isSaving) return isRepeated ? 'checking' : 'saving'
   if (draft?.sent) return 'unknown'
-  const status = draft && statusOfDraft(draft, situation)
-  if (status) return status
-  if (refusal && attempt && Object.keys(attempt.mine).length === 0) return 'refused'
-  if (isDiscarded) return 'discarded'
-  return isSaved ? 'saved' : 'clean'
+  return (draft && statusOfDraft(draft, situation)) ?? statusWithoutDraft(situation)
 }
 
 export type Status = ReturnType<typeof statusOf>

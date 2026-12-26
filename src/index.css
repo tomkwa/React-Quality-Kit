@@ -137,5 +137,8 @@
     :where(button, [role='button']) {
       min-width: 2.75rem !important;
     }
+    :where(textarea) {
+      min-height: 5rem !important;
+    }
   }
 }

@@ -17,6 +17,9 @@ const fields = (page: Page) => page.locator('form fieldset').locator('input, sel
 const typed = (page: Page) => fields(page).evaluateAll((all) => all.map((field) => (field as HTMLInputElement).value))
 const drafts = (page: Page) => page.evaluate(() => Object.keys(localStorage).filter((key) => key.startsWith('draft:')))
 
+// The development server closes idle connections, which Playwright reports as ECONNRESET.
+const maxRetries = 3
+
 export const comeBack = (page: Page) => page.evaluate(() => window.dispatchEvent(new Event('visibilitychange')))
 
 // Keeps what was sent, so a scenario can tell a repeat from a second save.
@@ -36,12 +39,12 @@ const loseAnswer = async (route: Route) => {
   await route.fetch()
   await route.abort()
 }
-export const refuse = (status: number, error: string) => (route: Route) => route.fulfill({ status, json: { error } })
+const refuse = (status: number, error: string) => (route: Route) => route.fulfill({ status, json: { error } })
 
-export async function change(request: APIRequestContext, document: string, { method, path, data }: NonNullable<Screen['someoneElse']>) {
-  const { version } = await (await request.get(`/api${document}`)).json()
+async function change(request: APIRequestContext, document: string, { method, path, data }: NonNullable<Screen['someoneElse']>) {
+  const { version } = await (await request.get(`/api${document}`, { maxRetries })).json()
   const headers = { 'Idempotency-Key': randomUUID(), 'If-Match': `"${version}"` }
-  expect((await request.fetch(`/api${document}${path}`, { method, data, headers })).status()).toBe(200)
+  expect((await request.fetch(`/api${document}${path}`, { method, data, headers, maxRetries })).status()).toBe(200)
 }
 
 async function isUnsure(page: Page, values: string[]) {
@@ -59,7 +62,7 @@ export function accidents(name: string, { open, fill, submit, saved, done = /^Za
 
   async function start(page: Page) {
     const { screen, document } = await open(page.request)
-    const read = async () => (await page.request.get(`/api${document}`)).json()
+    const read = async () => (await page.request.get(`/api${document}`, { maxRetries })).json()
     const count = async () => Number(((await read()).version ?? '1.0').split('.')[1])
     const before = await count()
     const visit = async (tab: Page) => {
