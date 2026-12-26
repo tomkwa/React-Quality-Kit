@@ -5,9 +5,21 @@ Applies to this application's React and TypeScript source under `src/`. Follow t
 ## API and fake API
 
 - `contract/openapi.json` is the only description of the API. After changing it run `npm run api:types`. Never edit `src/queries/api.gen.ts` or `src/routeTree.gen.ts` by hand.
-- `npm run dev` uses the fake API in `mock/handlers.ts`, which refuses every request the contract refuses. A handler is a `case` named like the contract, such as `'PATCH /orders/{orderId}'`, and gets `params`, `query`, `body` and `state`. Keep fake data in `createState`: every browser test starts with its own copy. `API_URL=http://127.0.0.1:3000 npm run dev` uses a real one.
+- `npm run dev` uses the fake API in `mock/handlers.ts`. `mock/api.ts` keeps the agreement by itself: it checks every request and answer against the contract, numbers saves, compares versions and undoes a refused save. A handler is a `case` named like the contract, such as `'PATCH /orders/{orderId}'`. It gets `params`, `query`, `body` and `state`. A read returns the data without `version`. A write changes `state` and returns nothing, or returns the code of the rule that refused it, such as `'TOO_MANY'`. Keep fake data in `createState`: every browser test starts with its own copy. `API_URL=http://127.0.0.1:3000 npm run dev` uses a real one.
 - Without a connection every request fails at once and the screen says so. `networkMode: 'always'` in `src/main.tsx` does that. The TanStack default waits in silence.
-- When a write may have reached the server and the answer is unknown, lock its fields and offer only a repeat with the same ID. See `src/features/Checkout.tsx`.
+- `api` throws `ApiError` on every refusal, and `answer(api.GET(...))` gives the data. There is no `error` to check.
+- A mockup is a throwaway draft with invented data in `tmp/`. It is connected to nothing, its code is never copied, and it is deleted once the feature is built.
+
+## Every save goes through the shared form
+
+`useSave` and `SaveForm` own the save number, the version, the draft in the browser, the double click, the lost answer, the repeat, other people's changes and all the messages. Never write these again in a feature. Copy `src/features/OrderNote.tsx` for a change or an action on an existing document, and `src/features/Checkout.tsx` for creating one.
+
+1. **Contract.** A write requires the header `Idempotency-Key`. With a parameter in its path it also requires `If-Match`. Reads and writes return the whole document with `version`. A route that writes nothing says why in `x-writes-nothing`. `node quality/run.mjs contract` checks this.
+2. **`src/queries/`.** Call `useSave({ document, action, load, fields, send })`. `document` is the address of the document and `action` names this form, together they name the draft. `fields` turns the document into texts to edit. `send` gets the texts and the header, and must build the request from them alone. A new document adds `creates: true`, takes its ID from the page address and shows `form.created` once it exists.
+3. **`src/features/`.** Render `<SaveForm form texts>` and draw every input with `field(name, (control) => <Input {...control} />)`. `texts.what` is the saved thing in the accusative (`notatkę`), `texts.refusals` explains each rule code. `blocked` says why saving is not possible yet, `amount` is the money at stake.
+4. **`e2e/`.** Call `accidents(...)` once with how to open, fill and save the screen, as in `e2e/order.spec.ts`. It runs every accident in Chromium and WebKit and checks the effect in the fake API. Test only your own rules yourself.
+
+After signing in, call `openDrafts(personId)`. It deletes the drafts of the previous person. The template has no sign-in, so `src/main.tsx` passes an empty one.
 
 ## Before editing
 

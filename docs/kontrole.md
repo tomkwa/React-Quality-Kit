@@ -14,7 +14,7 @@ Instalacja w podkatalogu zachowuje przypięte wersje i oddziela ESLint 10 od wer
 
 | Argument dla `node quality/run.mjs` | Co robi | Kiedy zwraca błąd |
 |---|---|---|
-| `check` | Kolejno lint, types, a11y, arch, dead. Domyślne CI | Co najmniej jedno narzędzie zgłasza błąd |
+| `check` | Kolejno lint, types, a11y, arch, dead oraz contract, gdy jest `contract/openapi.json`. Domyślne CI | Co najmniej jedno narzędzie zgłasza błąd |
 | `strict` | Jak check oraz deps. Limit ostrzeżeń ESLint i Oxlint wynosi zero | Również przy ostrzeżeniu lub problemie z zależnością |
 | `review` | Tylko lint, a11y i deps | Przy błędzie narzędzia lub zgłoszeniu deps |
 | `lint` | ESLint z regułami TS, React, Query oraz warunkowo Next | Przy błędzie, ostrzeżenia pozostają widoczne |
@@ -23,6 +23,7 @@ Instalacja w podkatalogu zachowuje przypięte wersje i oddziela ESLint 10 od wer
 | `arch` | Dependency Cruiser rozwiązuje importy, w tym aliasy TS | Przy cyklu lub naruszeniu kierunku zależności |
 | `dead` | Knip szuka plików, eksportów i typów bez konsumentów | Przy zgłoszeniu w tych trzech kategoriach |
 | `deps` | Knip sprawdza pakiety i ich użycie | Przy zgłoszeniu, również dla brakujących deklaracji zależności |
+| `contract` | `quality/contract.mjs` czyta `contract/openapi.json` | Gdy zapis nie wymaga `Idempotency-Key`, zmiana dokumentu nie wymaga `If-Match` albo wyjątek `x-writes-nothing` nie ma powodu |
 
 Runner kończy wszystkie zaplanowane kontrole i podaje nazwy tych, które się nie powiodły. Nie instaluje pakietów i nie poprawia plików automatycznie. Osobne `node quality/test.mjs` uruchamia testy polityki na tymczasowych przykładach. Dotyczą samych reguł, a zachowanie produktu sprawdzają testy aplikacji.
 
@@ -43,6 +44,8 @@ Plik `quality/eslint.config.mjs` zawiera również lokalne reguły. Możesz otwo
 W TS działa `recommendedTypeChecked` z `projectService`. Linter używa najbliższego właściwego tsconfig. Kontrola `types` osobno rozszerza główny tsconfig o ścisłe opcje i własne include/exclude. Sprawdź, czy bazowy projekt nie wyłącza jawnie składowych strict, np. `strictNullChecks`, oraz czy widzi deklaracje globalne. Kontrola wymusza `noCheck: false`, więc wyłączenie sprawdzania w konfiguracji aplikacji jej nie osłabia. Gdy w katalogu aplikacji jest `tsconfig.app.json`, jak w szablonie Vite z references, kontrole `types` i `arch` same korzystają z niego przez `quality/tsconfig.vite.json`. Wymuszone opcje są w `quality/tsconfig.strict.json` i mają pierwszeństwo przed konfiguracją aplikacji. Pliki JS mają reguły składniowe React i ESLint. Sprawdzanie typów JS zależy od allowJs/checkJs w aplikacji.
 
 **Próg przeglądu.** Od szóstego `useState`, trzeciego literalnego booleanu w `useState`, dziewiątego atrybutu bezpośrednio na komponencie JSX, ponad 200 linii funkcji lub 400 linii pliku, złożoności ponad 10 albo głębokości bloków ponad 3 pojawia się ostrzeżenie. Licznik linii pomija komentarze i puste wiersze. Spread liczy się jako jeden atrybut. Reguła store szuka formy `useNazwaStore()`. Kod może poprawnie reprezentować kilka niezależnych stanów.
+
+**Jeden zapis.** Gdy w aplikacji jest `src/queries/useSave.ts`, `project/one-save` zatrzymuje `useMutation` i nagłówki zapisu poza tym plikiem, `POST`, `PUT`, `PATCH` i `DELETE` poza `src/queries/` oraz drugiego klienta API. `no-restricted-globals` zatrzymuje `fetch`, `localStorage`, `sessionStorage` i `indexedDB` poza `src/integrations/`. Importu z `mock/` i `e2e/` do `src/` pilnuje Dependency Cruiser.
 
 **Bez komentarzy.** Reguła `project/no-comments` zgłasza każdy komentarz w `src/`. Komentarz przestaje być prawdziwy po zmianie kodu, a agent poprawiający kod rzadko go aktualizuje. Intencję zapisz w nazwach, typach i testach, a uzasadnienie w opisie PR. Jedyny wyjątek to `/// <reference ... />` w pliku `.d.ts`. Przy okazji znikają obejścia oparte na komentarzach, czyli dyrektywy wyłączające lint, `@ts-expect-error` i znacznik `@public` ukrywający eksport przed Knip. Pliki generowane z komentarzami dodaj centralnie do `globalIgnores`.
 

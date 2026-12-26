@@ -155,6 +155,8 @@ const products = useQuery({
 
 ### Zapis i odświeżanie
 
+W szablonie zapis idzie przez `useSave`, który robi to sam. Przykład dotyczy aplikacji bez wspólnego formularza.
+
 ```tsx
 const save = useMutation({
   mutationFn: (input: SaveProduct) => api.update(input),

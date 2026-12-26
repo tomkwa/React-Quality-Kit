@@ -13,16 +13,22 @@ npx playwright install chromium webkit
 npm run dev
 ```
 
-Ekran wyceny i zakupu działa pod `http://localhost:5173` na atrapie API. Z prawdziwym API uruchom `API_URL=http://127.0.0.1:3000 npm run dev`. Przykład pasuje do zamówień z szablonu [fastify-agent-harness](https://github.com/tomkwa/fastify-agent-harness). Na fizycznym iPadzie otwórz aplikację przez HTTPS, bo zwykłe `http://` z adresem w sieci lokalnej blokuje `crypto.randomUUID()`.
+Ekran wyceny i zakupu działa pod `http://localhost:5173` na atrapie API. Po zakupie prowadzi do zamówienia z notatką, czyli przykładu zmiany dokumentu. Z prawdziwym API uruchom `API_URL=http://127.0.0.1:3000 npm run dev`. Przykład pasuje do zamówień z szablonu [fastify-agent-harness](https://github.com/tomkwa/fastify-agent-harness). Na fizycznym iPadzie otwórz aplikację przez HTTPS, bo zwykłe `http://` z adresem w sieci lokalnej blokuje `crypto.randomUUID()`.
 
 | Polecenie | Co sprawdza lub robi |
 |---|---|
-| `npm run check` | Zgodność typów z `contract/openapi.json`, lint, typy, dostępność, warstwy, martwy kod |
+| `npm run check` | Zgodność typów z `contract/openapi.json`, lint, typy, dostępność, warstwy, martwy kod, nagłówki zapisów w opisie API |
 | `npm test` | Czysta logika i zgodność atrapy z opisem API |
-| `npm run test:browser` | Scenariusze na desktopie (Chromium) i iPadzie (WebKit), z nagraniem w `reports/browser/` |
+| `npm run test:browser` | Scenariusze i wypadki przy zapisie na desktopie (Chromium) i iPadzie (WebKit), z nagraniem w `reports/browser/` |
 | `npm run policy:test` | Czy same reguły łapią to, co obiecują |
 | `npm run api:types` | Typy na nowo po zmianie opisu API |
 | `npm run test:ci` | Wszystko, czego nie robi `check`, razem z instalacją przeglądarek |
+
+### Nowy zapis
+
+Każdy zapis idzie przez wspólny formularz. Pilnuje on numeru zapisu, wersji, szkicu w przeglądarce, podwójnego kliknięcia, zgubionej odpowiedzi i cudzych zmian. Autor funkcji podaje, jak wczytać dokument, jakie są pola, co wysłać i jak nazwać odmowy. Wzór to `src/features/OrderNote.tsx` z `useOrderNote` w `src/queries/orders.ts`, a testy wypadków uruchamia jedno wywołanie `accidents(...)` w `e2e/order.spec.ts`. Kroki są w [AGENTS.md](AGENTS.md).
+
+Makieta to brudnopis ze zmyślonymi danymi w `tmp/`. Do niczego nie jest podłączona i znika po zbudowaniu funkcji.
 
 ## 2. Dodaj do swojej aplikacji
 
@@ -63,7 +69,7 @@ Dodaj `graphify-out/` do głównego `.gitignore` przed użyciem Graphify. Upewni
 
 | Poziom | Przykłady |
 |---|---|
-| Błąd w `check` | Surowe efekty poza adapterami, efekt pod zmienioną nazwą lub przekazany jako wartość, każdy komentarz w `src/`, zawężające rzutowania `as`, złamanie reguł hooków, wybrane błędy typów i Promise, niestabilne klucze, błędy zapytań, naruszenie warstw, cykle, nieużywane pliki lub eksporty |
+| Błąd w `check` | Surowe efekty poza adapterami, efekt pod zmienioną nazwą lub przekazany jako wartość, każdy komentarz w `src/`, zawężające rzutowania `as`, złamanie reguł hooków, wybrane błędy typów i Promise, niestabilne klucze, błędy zapytań, naruszenie warstw, cykle, nieużywane pliki lub eksporty. W szablonie także zapis z pominięciem wspólnego formularza, `fetch` i pamięć przeglądarki poza `src/integrations/` oraz zapis w opisie API bez wymaganych nagłówków |
 | Ostrzeżenie w `check`, błąd w `strict` | Szeroka subskrypcja magazynu, nadmiar stanu, rozmiar i złożoność komponentu. Dodatkowo strict kontroluje pakiety przez Knip |
 | Weryfikacja w PR lub w testach | Poprawność synchronizacji, tożsamość organizacji i rekordu, obsługa konfliktów i anulowania, wydajność, dostępność z klawiatury, poprawność biznesowa |
 
