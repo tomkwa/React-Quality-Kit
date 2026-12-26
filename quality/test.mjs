@@ -345,10 +345,23 @@ const cases = [
   ]),
   ['computed POST outside queries', oneSave, "declare const api:{POST(path:string):unknown}; export const send=()=>api['POST']('/orders')"],
   ['POST taken apart', oneSave, 'declare const api:{POST(path:string):unknown}; const {POST:send}=api; export const place=()=>send'],
+  ['POST under another name', oneSave, "import {api as client} from '@/queries/api'; export const send=()=>client.POST('/orders')"],
+  ['POST by namespace', oneSave, "import * as all from '@/queries/api'; export const send=()=>all.api.POST('/orders')"],
+  ['POST by a computed name', oneSave, "import {api} from '@/queries/api'; export const send=(name:'POST')=>api[name]('/orders')"],
+  ['API client given away', oneSave, "import {api} from '@/queries/api'; export const pass=(use:(client:typeof api)=>unknown)=>use(api)"],
+  ['API client renamed in queries', oneSave, "import {api} from './api'; export const client=api", 'queries/renamed.ts'],
+  ['API client passed on', oneSave, "export {api as client} from './api'", 'queries/passed.ts'],
+  ['POST given away by queries', oneSave, "import {api} from './api'; export const send=api.POST", 'queries/given.ts'],
+  ['beacon', oneSave, "export const send=()=>navigator.sendBeacon('/api/orders')"],
+  ['beacon in an adapter', oneSave, "export const send=()=>{const {sendBeacon}=navigator; return sendBeacon}", 'integrations/beacon.ts'],
   ['invented save number', oneSave, "export const header={'Idempotency-Key':crypto.randomUUID()}", 'queries/number.ts'],
   ['invented version', oneSave, "export const header=(version:string)=>({'if-match':version})", 'queries/version.ts'],
   ['second API client', oneSave, "import createClient from 'openapi-fetch'; export const other=createClient", 'queries/other.ts'],
   ['direct fetch', adapters, "export const load=()=>fetch('/api/orders')", 'queries/fetch.ts'],
+  ['fetch in another adapter', adapters, "export const load=()=>fetch('/api/orders')", 'integrations/direct.ts'],
+  ['XMLHttpRequest', adapters, 'export const request=()=>new XMLHttpRequest()'],
+  ['XMLHttpRequest in an adapter', adapters, 'export const request=()=>new window.XMLHttpRequest()', 'integrations/request.ts'],
+  ['XMLHttpRequest taken out of window', oneSave, 'const {XMLHttpRequest:Request}=window; export const request=()=>new Request()'],
   ['window fetch', adapters, "export const load=()=>window.fetch('/api/orders')"],
   ...['localStorage', 'sessionStorage', 'indexedDB'].map((name) => [`${name} in a screen`, adapters, `export const memory=()=>${name}`]),
   ['globalThis storage', adapters, 'export const memory=()=>globalThis.localStorage'],
@@ -356,7 +369,10 @@ const cases = [
   ['valid send in queries', null, "declare const api:{PUT(path:string,o:object):unknown}; export const send=(header:object)=>api.PUT('/orders',{params:{header}})", 'queries/send.ts'],
   ['valid read outside queries', null, "declare const api:{GET(path:string):unknown}; export const load=()=>api.GET('/orders')"],
   ['valid API client', null, "import createClient from 'openapi-fetch'; export const api=createClient", 'queries/api.ts'],
-  ['valid adapter', null, "export const load=()=>fetch('/a'); export const memory=()=>[localStorage,sessionStorage,indexedDB]", 'integrations/adapter.ts'],
+  ['valid memory adapter', null, 'export const memory=()=>[localStorage,sessionStorage,indexedDB]', 'integrations/adapter.ts'],
+  ['valid network adapter', null, "export const load=()=>fetch('/a')", 'integrations/fetchInTime.ts'],
+  ['valid API read by import', null, "import {api} from '@/queries/api'; export type Client=typeof api; export const load=()=>api.GET('/orders')"],
+  ['valid POST of something else', null, "declare const actions:{POST:()=>unknown;DELETE:()=>unknown}; const {DELETE}=actions; export const run=()=>[actions.POST(),DELETE()]"],
   ['valid local name', null, 'export const run=(fetch:()=>number)=>fetch()'],
   ['plain JS', null, 'export const sum = (a,b) => a+b', 'features/sum.js'],
 ]
@@ -368,6 +384,7 @@ try {
     'src/query-stub.d.ts',
     "declare module '@tanstack/react-query' {export function useQuery(opts:{queryKey:unknown[],queryFn:()=>Promise<Response>}):unknown; export function useMutation():unknown}",
   )
+  write('src/api-stub.d.ts', "declare module '@/queries/api' {export const api:Record<'GET'|'POST',(path:string)=>unknown>}")
   write('src/core-stub.d.ts', "declare module '@tanstack/query-core' {export class MutationObserver {}}")
   write('src/client-stub.d.ts', "declare module 'openapi-fetch' {const create:()=>unknown; export default create}")
   const files = cases.map(([, , code, path], i) => {

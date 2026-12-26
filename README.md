@@ -69,7 +69,7 @@ Dodaj `graphify-out/` do głównego `.gitignore` przed użyciem Graphify. Upewni
 
 | Poziom | Przykłady |
 |---|---|
-| Błąd w `check` | Surowe efekty poza adapterami, efekt pod zmienioną nazwą lub przekazany jako wartość, każdy komentarz w `src/`, zawężające rzutowania `as`, złamanie reguł hooków, wybrane błędy typów i Promise, niestabilne klucze, błędy zapytań, naruszenie warstw, cykle, nieużywane pliki lub eksporty. W szablonie także zapis z pominięciem wspólnego formularza, `fetch` i pamięć przeglądarki poza `src/integrations/` oraz zapis w opisie API bez wymaganych nagłówków |
+| Błąd w `check` | Surowe efekty poza adapterami, efekt pod zmienioną nazwą lub przekazany jako wartość, każdy komentarz w `src/`, zawężające rzutowania `as`, złamanie reguł hooków, wybrane błędy typów i Promise, niestabilne klucze, błędy zapytań, naruszenie warstw, cykle, nieużywane pliki lub eksporty. W szablonie także zapis z pominięciem wspólnego formularza, `fetch` poza `src/integrations/fetchInTime.ts`, pamięć przeglądarki poza `src/integrations/`, `XMLHttpRequest` i `sendBeacon` gdziekolwiek oraz zapis w opisie API bez wymaganych nagłówków |
 | Ostrzeżenie w `check`, błąd w `strict` | Szeroka subskrypcja magazynu, nadmiar stanu, rozmiar i złożoność komponentu. Dodatkowo strict kontroluje pakiety przez Knip |
 | Weryfikacja w PR lub w testach | Poprawność synchronizacji, tożsamość organizacji i rekordu, obsługa konfliktów i anulowania, wydajność, dostępność z klawiatury, poprawność biznesowa |
 
