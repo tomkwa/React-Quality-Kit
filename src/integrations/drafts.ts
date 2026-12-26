@@ -5,6 +5,8 @@ const root = 'draft:'
 const week = 7 * 24 * 60 * 60 * 1000
 const listeners = new Set<() => void>()
 const onlyHere = new Map<string, string>()
+const onScreen = new Map<symbol, string>()
+const screenListeners = new Set<() => void>()
 let mine = `${root}:`
 
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null
@@ -100,6 +102,15 @@ export function useDraft(name: string, trim: (draft: Draft) => Draft | null) {
   useEffect(() => {
     if (isOutdated && read(name) === text) writeDraft(name, draft)
   }, [draft, isOutdated, name, text])
+  useEffect(() => {
+    const place = Symbol(name)
+    onScreen.set(place, name)
+    for (const listener of screenListeners) listener()
+    return () => {
+      onScreen.delete(place)
+      for (const listener of screenListeners) listener()
+    }
+  }, [name])
   return draft
 }
 
@@ -109,6 +120,30 @@ export const allDrafts = () =>
     const draft = key.startsWith(mine) && readDraft(name)
     return draft ? [{ name, draft }] : []
   })
+
+function hiddenDrafts() {
+  const seen = new Set(onScreen.values())
+  const hidden = allDrafts().filter(({ name }) => !seen.has(name))
+  const lines = hidden.map(({ name, draft: { sent, mine } }) => [sent ? 'sent' : 'text', name, Object.values(mine).join(', ').replaceAll(/\s+/g, ' ')].join('\t'))
+  return lines.sort().join('\n')
+}
+
+function subscribeToScreen(listener: () => void) {
+  const stop = subscribe(listener)
+  screenListeners.add(listener)
+  return () => {
+    stop()
+    screenListeners.delete(listener)
+  }
+}
+
+export function useHiddenDrafts() {
+  const hidden = useSyncExternalStore(subscribeToScreen, hiddenDrafts)
+  return hidden.split('\n').flatMap((line) => {
+    const [kind, name, text = ''] = line.split('\t')
+    return name ? [{ isSent: kind === 'sent', name, text }] : []
+  })
+}
 
 export function openDrafts(person: string) {
   mine = `${root}${encodeURIComponent(person)}:`

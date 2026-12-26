@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { useMutation, useMutationState, useQuery, useQueryClient, type MutationState } from '@tanstack/react-query'
 import { compare, edit, isEmpty, isNotSaved, isSame, merge, pick, shownValues, statusOf, trim, type Draft, type Refusal, type Status, type Values } from '@/domain/draft'
-import { isOnlyHere, readDraft, useDraft, writeDraft } from '@/integrations/drafts'
+import { isOnlyHere, readDraft, useDraft, useHiddenDrafts, writeDraft } from '@/integrations/drafts'
 import { answer, ApiError } from './api'
 
 type Answer<Doc> = Promise<{ data?: Doc }>
@@ -229,4 +229,9 @@ export function useSave<Doc extends { version: string }, V extends Values>(
     },
     discard,
   }
+}
+
+export function useUnfinished() {
+  const saving = useMutationState({ filters: { mutationKey: ['save'], status: 'pending' }, select: ({ options }) => options.mutationKey?.slice(1).join('/') })
+  return useHiddenDrafts().filter(({ name }) => !saving.includes(name))
 }
