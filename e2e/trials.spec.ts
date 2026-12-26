@@ -1,8 +1,9 @@
 import type { Page } from '@playwright/test'
 import { accidents, change, drafts, loseAnswer, onSave } from './accidents.ts'
 import { checkScreen, expect, test } from './test.ts'
+import type { ScreenName } from './trials/main.tsx'
 
-const open = (screen: string, document: string) => () => Promise.resolve({ screen: `/e2e/trials/?screen=${screen}`, document: `/trials/${document}/1` })
+const open = (screen: ScreenName, document: string) => () => Promise.resolve({ screen: `/e2e/trials/?screen=${screen}`, document: `/trials/${document}/1` })
 const count = (page: Page, name: string) => page.getByLabel(name)
 
 accidents('zwrot', {
@@ -19,6 +20,28 @@ accidents('wysyłka jednym kliknięciem', {
   saved: { isShipped: true },
   someoneElse: { method: 'PUT', path: '/place', data: { place: 'Sklep' } },
 })
+
+accidents('część ekranu z jednym polem', {
+  open: open('parcel', 'parcels'),
+  part: 'Notatka do paczki',
+  fill: (page) => page.getByLabel('Notatka', { exact: true }).fill('Kruche'),
+  submit: 'Zapisz notatkę',
+  saved: { note: 'Kruche', name: 'Ania' },
+  someoneElse: { method: 'PUT', path: '/note', data: { note: 'Pilne' } },
+})
+
+accidents('część ekranu z kilkoma polami', {
+  open: open('parcel', 'parcels'),
+  part: 'Adres',
+  fill: (page) => page.getByLabel('Odbiorca').fill('Ania B.'),
+  submit: 'Zapisz adres',
+  saved: { name: 'Ania B.', note: '' },
+  someoneElse: { method: 'PUT', path: '/address', data: { name: 'Anna', city: 'Gdynia' } },
+})
+
+const sent = { row: 'Paczka 1', submit: 'Oznacz jako wysłane', saved: { isSent: true }, someoneElse: { method: 'PUT', path: '/sent', data: { isSent: true } } }
+accidents('przycisk w wierszu listy', { open: open('parcels', 'parcels'), ...sent })
+accidents('przycisk jako część ekranu', { open: open('parcel', 'parcels'), ...sent })
 
 const isVisible = (page: Page) => page.getByRole('switch', { name: 'Widoczny w sklepie' })
 const size = (page: Page, name: string) => page.getByRole('group', { name: 'Rozmiary' }).getByRole('checkbox', { name })

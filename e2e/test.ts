@@ -4,6 +4,35 @@ export { expect }
 
 type Spot = { x: number; y: number; right: number; bottom: number }
 const spots = new WeakMap<Page, Spot>()
+const partSpots = new WeakMap<Page, Map<string, number[]>>()
+
+// A part of a screen and a row keep their place and size on the page, and so do the buttons in them, whatever message comes. The left edge of the save button may move with its text, as on the bar.
+async function checkParts(page: Page) {
+  const parts = await page.evaluate(async () => {
+    await document.fonts.ready
+    const isLoading = document.body.innerText.includes('Wczytuję…')
+    return [...document.querySelectorAll('[data-slot=save-part], [data-slot=save-button]')].flatMap((part) => {
+      if (isLoading || part.closest('[role=dialog]')) return []
+      const name = part.getAttribute('aria-label') ?? document.getElementById(part.getAttribute('aria-labelledby') ?? '')?.textContent
+      const edges = (element: Element) => {
+        const { left, top, right, bottom } = element.getBoundingClientRect()
+        return [right + scrollX, bottom + scrollY, ...(element.matches('[type=submit]') ? [] : [left + scrollX, top + scrollY])]
+      }
+      const kept = [part, ...part.querySelectorAll('[type=submit], [data-slot=save-button] button')]
+      const isSaved = /(^|\n)Zapisano/.test((part as HTMLElement).innerText)
+      return [{ name: `${location.href} ${name}`, edges: kept.flatMap(edges).map(Math.round), alerts: isSaved ? part.querySelectorAll('[role=alert]').length : 0 }]
+    })
+  })
+  const first = partSpots.get(page) ?? new Map<string, number[]>()
+  partSpots.set(page, first)
+  for (const { name, edges, alerts } of parts) {
+    expect(alerts, '„zapisane” nigdy razem z ostrzeżeniem w tej samej części').toBe(0)
+    const before = first.get(name) ?? edges
+    first.set(name, before)
+    expect(edges.length === before.length && edges.every((edge, index) => Math.abs(edge - (before[index] ?? 0)) <= 1), `${name}: część i jej przyciski stoją w miejscu, było ${before}, jest ${edges}`).toBe(true)
+  }
+  return parts.length > 0
+}
 
 // What a person must find on every screen, whatever has just happened to a save.
 export async function checkScreen(page: Page) {
@@ -29,7 +58,8 @@ export async function checkScreen(page: Page) {
   const [width, height] = seen.size
   expect(seen.isTooWide, 'nic nie wystaje w bok').toBe(false)
   expect(seen.small, 'cele mają co najmniej 44 px').toEqual([])
-  if (seen.isSaved) expect(seen.alerts, '„zapisane” nigdy razem z ostrzeżeniem').toEqual([])
+  const hasParts = await checkParts(page)
+  if (seen.isSaved && !hasParts) expect(seen.alerts, '„zapisane” nigdy razem z ostrzeżeniem').toEqual([])
   for (const box of [seen.dialog, seen.bar]) {
     if (box) expect(box.top >= 0 && box.left >= 0 && box.right <= width && box.bottom <= height + 1, 'okno i pasek mieszczą się na ekranie').toBe(true)
   }

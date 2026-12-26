@@ -1,6 +1,11 @@
 import { QueryClient, QueryClientProvider, useQuery } from '@tanstack/react-query'
+import { createRootRoute, createRoute, createRouter, RouterProvider, useRouter, useSearch } from '@tanstack/react-router'
 import { createRoot } from 'react-dom/client'
-import { SaveForm } from '@/components/SaveForm'
+import { SaveButton } from '@/components/SaveButton'
+import { SaveForm, SaveSection } from '@/components/SaveForm'
+import { Unfinished } from '@/components/Unfinished'
+import { Button } from '@/components/ui/button'
+import { Card, CardContent } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { money } from '@/domain/money'
 import '@/index.css'
@@ -135,12 +140,123 @@ function ProductForm() {
   )
 }
 
-const screens: Record<string, () => React.ReactNode> = { refund: Refund, shipping: Shipping, product: ProductForm }
-const Screen = screens[new URLSearchParams(location.search).get('screen') ?? ''] ?? Refund
+type Parcel = Stored['parcels'][number] & { version: string }
+const parcel = (id: string) => ({
+  document: `trials/parcels/${id}`,
+  load: (signal: AbortSignal): Promise<{ data?: Parcel }> => trials.GET('/trials/parcels/{id}', { params: { path: { id } }, signal }),
+})
+const put = (id: string, what: string, header: object, body: object) => trials.PUT(`/trials/parcels/{id}/${what}`, { params: { path: { id }, header }, body })
+
+// A row gives the document it already has. Without it the button loads its own.
+function SentButton({ id, row }: { id: string; row?: Parcel }) {
+  const form = useSave({
+    ...parcel(id),
+    loaded: row,
+    action: 'sent',
+    isAction: true,
+    fields: ({ isSent }) => ({ done: isSent ? 'yes' : 'no' }),
+    send: ({ done }, header) => put(id, 'sent', header, { isSent: done === 'yes' }),
+  })
+  return <SaveButton form={form} texts={{ title: `Paczka ${id}`, what: 'wysyłkę', submit: 'Oznacz jako wysłane', done: 'Wysłane', undo: 'Cofnij', refusals: { NO_CITY: 'Brakuje miasta. Uzupełnij adres.' } }} />
+}
+
+const filters: Record<string, { name: string; fits: (parcel: Parcel) => boolean }> = {
+  all: { name: 'Wszystkie', fits: () => true },
+  waiting: { name: 'Do wysłania', fits: ({ isSent }) => !isSent },
+  sent: { name: 'Tylko wysłane', fits: ({ isSent }) => isSent },
+}
+const useAddress = () => useSearch({ strict: false }) as { screen?: string; show?: string; id?: string }
+const addressOf = (search: Record<string, string>) => `/e2e/trials/?${new URLSearchParams(search)}`
+
+function Parcels() {
+  const { history } = useRouter()
+  const { show = 'all' } = useAddress()
+  const list = useQuery({ queryKey: ['parcels'], queryFn: ({ signal }) => answer<{ parcels: Parcel[] }>(trials.GET('/trials/parcels', { signal })) })
+  return (
+    <main className="mx-auto max-w-3xl p-6">
+      <h1>Paczki</h1>
+      <nav className="flex gap-2 py-2">
+        {Object.entries(filters).map(([id, { name }]) => (
+          <Button key={id} variant="outline" aria-pressed={id === show} onClick={() => history.push(addressOf({ screen: 'parcels', show: id }))}>
+            {name}
+          </Button>
+        ))}
+        <Button variant="outline" onClick={() => history.push(addressOf({ screen: 'parcel', id: '1' }))}>
+          Szczegóły
+        </Button>
+      </nav>
+      <ul className="divide-y">
+        {list.data?.parcels.filter(filters[show]?.fits ?? (() => true)).map((row) => (
+          <li key={row.id} className="flex items-center gap-4 py-2">
+            <span className="w-20">{row.name}</span>
+            <SentButton id={row.id} row={row} />
+          </li>
+        ))}
+      </ul>
+    </main>
+  )
+}
+
+const noteTexts = { title: 'Notatka do paczki', what: 'notatkę', labels: { note: 'Notatka' } }
+const addressTexts = { title: 'Adres', what: 'adres', labels: { name: 'Odbiorca', city: 'Miasto' } }
+
+// Three saves of one document on one screen.
+function ParcelParts() {
+  const { history } = useRouter()
+  const { id = '1' } = useAddress()
+  const note = useSave({ ...parcel(id), action: 'note', fields: ({ note }) => ({ note }), send: (body, header) => put(id, 'note', header, body) })
+  const address = useSave({ ...parcel(id), action: 'address', fields: ({ name, city }) => ({ name, city }), send: (body, header) => put(id, 'address', header, body) })
+  return (
+    <main className="mx-auto grid max-w-3xl gap-6 p-6">
+      <Button variant="outline" onClick={() => history.push(addressOf({ screen: 'parcels' }))}>
+        Lista
+      </Button>
+      <Card>
+        <CardContent>
+          <SentButton id={id} />
+        </CardContent>
+      </Card>
+      <SaveSection form={note} texts={noteTexts}>
+        {({ field }) => field('note', (control) => <Input {...control} />)}
+      </SaveSection>
+      <SaveSection form={address} texts={addressTexts} blocked={address.values?.city === '' && 'Podaj miasto'}>
+        {({ field }) => (
+          <>
+            {field('name', (control) => <Input {...control} />)}
+            {field('city', (control) => <Input {...control} />)}
+          </>
+        )}
+      </SaveSection>
+    </main>
+  )
+}
+
+const screens = { refund: Refund, shipping: Shipping, product: ProductForm, parcels: Parcels, parcel: ParcelParts }
+export type ScreenName = keyof typeof screens
+
+const places = {
+  'trials/parcels/sent': (id: string) => <SentButton id={id} />,
+  'trials/parcels/note': (id: string) => addressOf({ screen: 'parcel', id }),
+  'trials/parcels/address': (id: string) => addressOf({ screen: 'parcel', id }),
+}
+
+function Trials() {
+  const { screen = 'refund' } = useAddress()
+  const Screen = screens[screen as ScreenName]
+  return (
+    <>
+      <Screen />
+      <Unfinished places={places} />
+    </>
+  )
+}
+
+const root = createRootRoute()
+const router = createRouter({ routeTree: root.addChildren([createRoute({ getParentRoute: () => root, path: '/e2e/trials', component: Trials })]), trailingSlash: 'preserve' })
 
 openDrafts('')
 createRoot(document.getElementById('root')!).render(
   <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { networkMode: 'always' }, mutations: { networkMode: 'always' } } })}>
-    <Screen />
+    <RouterProvider router={router as never} />
   </QueryClientProvider>,
 )

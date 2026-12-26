@@ -10,6 +10,8 @@ const answers = (properties: object) => ({ responses: { 200: { content: { 'appli
 
 const order = answers({ items: list(object({ id: text, name: text, priceCents: integer, left: integer })) })
 const shipment = answers({ isShipped: flag, place: text })
+const parcelFields = { id: text, isSent: flag, note: text, name: text, city: text }
+const parcel = answers(parcelFields)
 const product = answers({ category: text, isVisible: flag, sizes: list(text) })
 
 export const contract = {
@@ -21,6 +23,11 @@ export const contract = {
     '/shipments/{id}/shipped': { put: shipment },
     '/shipments/{id}/place': { put: shipment },
     '/products/{id}': { get: product, put: product },
+    '/parcels': { get: answers({ parcels: list(object({ ...parcelFields, version: text })) }) },
+    '/parcels/{id}': { get: parcel },
+    '/parcels/{id}/sent': { put: parcel },
+    '/parcels/{id}/note': { put: parcel },
+    '/parcels/{id}/address': { put: parcel },
   },
 }
 
@@ -33,9 +40,12 @@ export const createState = () => ({
   },
   shipment: { isShipped: false, place: 'Magazyn' },
   product: { category: 'mug', isVisible: true, sizes: ['S', 'M'] },
+  // The last one has no city, so it cannot be sent.
+  parcels: ['Ania', 'Bartek', 'Celina', 'Darek', 'Ewa', 'Filip'].map((name, index) => ({ id: String(index + 1), isSent: false, note: '', name, city: index === 5 ? '' : 'Gdynia' })),
 })
 
-export function answer(route: string, { body, state }: Request<ReturnType<typeof createState>>): object | string | undefined {
+export function answer(route: string, { body, state, params, versionOf }: Request<ReturnType<typeof createState>>): object | string | undefined {
+  const parcel = state.parcels.find(({ id }) => id === params.id)
   switch (route) {
     case 'GET /orders/{id}':
       return state.order
@@ -54,6 +64,18 @@ export function answer(route: string, { body, state }: Request<ReturnType<typeof
       return state.product
     case 'PUT /products/{id}':
       state.product = body
+      return undefined
+    case 'GET /parcels':
+      return { parcels: state.parcels.map((one) => ({ ...one, version: versionOf(`/parcels/${one.id}`) })) }
+    case 'GET /parcels/{id}':
+      return parcel
+    case 'PUT /parcels/{id}/sent':
+      if (body.isSent && !parcel?.city) return 'NO_CITY'
+      Object.assign(parcel ?? {}, body)
+      return undefined
+    case 'PUT /parcels/{id}/note':
+    case 'PUT /parcels/{id}/address':
+      Object.assign(parcel ?? {}, body)
       return undefined
     default:
       throw new Error(`No handler for ${route}`)

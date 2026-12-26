@@ -1,21 +1,21 @@
 import { randomUUID } from 'node:crypto'
 import type { APIRequestContext, Page, Route } from '@playwright/test'
+import type { SaveButton } from '../src/components/SaveButton.tsx'
+import type { SaveSection } from '../src/components/SaveForm.tsx'
 import { checkScreen, expect, test } from './test.ts'
 
+type TitleOf<Shape extends (props: any) => unknown> = Parameters<Shape>[0]['texts']['title']
 type Screen = {
   open: (request: APIRequestContext) => Promise<{ screen: string; document: string }>
   fill?: (page: Page) => Promise<unknown>
   submit: string
+  part?: TitleOf<typeof SaveSection>
+  row?: TitleOf<typeof SaveButton>
   saved: Record<string, unknown>
   done?: RegExp
   someoneElse?: { method: string; path: string; data: Record<string, unknown> }
 }
 
-const finish = (page: Page) => page.getByRole('button', { name: 'Sprawdź i dokończ' })
-const discard = (page: Page) => page.getByRole('button', { name: 'Odrzuć moje zmiany' })
-const fields = (page: Page) => page.locator('form fieldset').locator('input, select, textarea')
-const typed = (page: Page) =>
-  fields(page).evaluateAll((all) => (all as HTMLInputElement[]).map(({ type, checked, value }) => (type === 'checkbox' || type === 'radio' ? checked : value)))
 export const drafts = (page: Page) => page.evaluate(() => Object.keys(localStorage).filter((key) => key.startsWith('draft:')))
 
 // The development server closes idle connections, which Playwright reports as ECONNRESET.
@@ -55,19 +55,29 @@ export async function change(request: APIRequestContext, document: string, { met
   expect((await request.fetch(`/api${document}${path}`, { method, data, headers, maxRetries })).status()).toBe(200)
 }
 
-async function isUnsure(page: Page, values: unknown[]) {
-  await expect(page.getByRole('alert')).toContainText('Nie wiemy, czy udało się zapisać')
-  await expect(page.getByText('Pola zablokowane do sprawdzenia').locator('[data-icon=lock]')).toBeVisible()
-  await expect(finish(page)).toBeEnabled()
-  expect(await typed(page)).toEqual(values)
-  for (const control of await page.locator('form fieldset').locator('input, select, textarea, button').all()) await expect(control).toBeDisabled()
-  await expect(discard(page)).toHaveCount(0)
-  await checkScreen(page)
-}
+// Every accident a save can have, on the screen of one feature. `part` is the title of a SaveSection on it, `row` the title of a SaveButton. An action that nothing is typed for leaves out `fill`. The effect is checked by reading the document back, so API_URL runs the same scenarios on the real API.
+export function accidents(name: string, { open, fill, submit, part, row, saved, done = /^Zapisano /, someoneElse }: Screen) {
+  // An open dialog hides the screen behind it from people, but its fields still have to keep what was typed.
+  const named = { name: part ?? row ?? '', exact: true, includeHidden: true }
+  const place = (page: Page) => (part ? page.getByRole('form', named) : row ? page.getByRole('group', named) : page.locator('body'))
+  const button = (page: Page) => place(page).getByRole('button', { name: submit })
+  const finish = (page: Page) => place(page).getByRole('button', { name: 'Sprawdź i dokończ' })
+  const discard = (page: Page) => place(page).getByRole('button', { name: 'Odrzuć moje zmiany' })
+  const alert = (page: Page) => place(page).getByRole('alert')
+  const form = (page: Page) => (part ? place(page).locator('fieldset') : place(page).locator('form fieldset'))
+  const fields = (page: Page) => form(page).locator('input, select, textarea')
+  const typed = (page: Page) =>
+    fields(page).evaluateAll((all) => (all as HTMLInputElement[]).map(({ type, checked, value }) => (type === 'checkbox' || type === 'radio' ? checked : value)))
 
-// Every accident a save can have, on the screen of one feature. An action that nothing is typed for leaves out `fill`. The effect is checked by reading the document back, so API_URL runs the same scenarios on the real API.
-export function accidents(name: string, { open, fill, submit, saved, done = /^Zapisano /, someoneElse }: Screen) {
-  const button = (page: Page) => page.getByRole('button', { name: submit })
+  async function isUnsure(page: Page, values: unknown[]) {
+    await expect(alert(page)).toContainText('Nie wiemy, czy udało się zapisać')
+    if (!row) await expect(place(page).getByText('Pola zablokowane do sprawdzenia').locator('[data-icon=lock]')).toBeVisible()
+    await expect(finish(page)).toBeEnabled()
+    expect(await typed(page)).toEqual(values)
+    for (const control of await form(page).locator('input, select, textarea, button').all()) await expect(control).toBeDisabled()
+    await expect(discard(page)).toHaveCount(0)
+    await checkScreen(page)
+  }
 
   async function start(page: Page) {
     const { screen, document } = await open(page.request)
@@ -87,7 +97,7 @@ export function accidents(name: string, { open, fill, submit, saved, done = /^Za
     }
     const savedTimes = async (times: number) => expect(await count()).toBe(before + times)
     const isSaved = async (tab: Page, times = 1) => {
-      await expect(tab.getByText(done).first()).toBeVisible()
+      await expect(place(tab).getByText(done).first()).toBeVisible()
       expect(await read()).toMatchObject(saved)
       await savedTimes(times)
       expect(await drafts(tab)).toEqual([])
@@ -145,7 +155,7 @@ export function accidents(name: string, { open, fill, submit, saved, done = /^Za
       await onSave(page, async (route, turn) => turn > 1 && pass(route))
       const values = await write()
       await button(page).click()
-      await expect(page.getByRole('button', { name: 'Zapisywanie…' })).toBeDisabled()
+      await expect(place(page).getByRole('button', { name: 'Zapisywanie…' })).toBeDisabled()
       for (const field of await fields(page).all()) await expect(field).toBeDisabled()
       await checkScreen(page)
       await page.clock.fastForward(16_000)
@@ -185,7 +195,7 @@ export function accidents(name: string, { open, fill, submit, saved, done = /^Za
       await finish(second).click()
       await isSaved(second)
       await comeBack(page)
-      await expect(page.getByRole('alert')).toHaveCount(0)
+      await expect(alert(page)).toHaveCount(0)
       await page.goto(screen)
       await expect(page.locator('form, main').first()).toBeVisible()
       await savedTimes(1)
@@ -210,7 +220,7 @@ export function accidents(name: string, { open, fill, submit, saved, done = /^Za
       const values = await write()
       const sent = await onSave(page, (route, turn) => (turn > 1 ? pass(route) : refuse(409, 'SOME_RULE')(route)))
       await button(page).click()
-      await expect(page.getByRole('alert')).toContainText('Nie można zapisać')
+      await expect(alert(page)).toContainText('Nie można zapisać')
       expect(await typed(page)).toEqual(values)
       for (const field of await fields(page).all()) await expect(field).toBeEnabled()
       await savedTimes(0)
@@ -225,8 +235,8 @@ export function accidents(name: string, { open, fill, submit, saved, done = /^Za
       const values = await write()
       await onSave(page, (route, turn) => (turn > 1 ? pass(route) : refuse(401, 'UNAUTHORIZED')(route)))
       await button(page).click()
-      await expect(page.getByRole('alert')).toContainText('Wygasło logowanie')
-      await expect(page.getByRole('alert')).toContainText('Jeszcze nie zapisano.')
+      await expect(alert(page)).toContainText('Wygasło logowanie')
+      await expect(alert(page)).toContainText('Jeszcze nie zapisano.')
       expect(await typed(page)).toEqual(values)
       await savedTimes(0)
       await checkScreen(page)
@@ -241,7 +251,7 @@ export function accidents(name: string, { open, fill, submit, saved, done = /^Za
       await button(page).click()
       await isUnsure(page, values)
       await finish(page).click()
-      await expect(page.getByRole('alert')).toContainText('Zaloguj się')
+      await expect(alert(page)).toContainText('Zaloguj się')
       await isUnsure(page, values)
       await finish(page).click()
       await isSaved(page)
@@ -305,6 +315,12 @@ export function accidents(name: string, { open, fill, submit, saved, done = /^Za
         const values = await write()
         await change(page.request, document, someoneElse)
         await button(page).click()
+        if (row) {
+          await expect(place(page).getByRole('status')).toContainText('Ktoś inny już to zrobił.')
+          await expect(button(page)).toHaveCount(0)
+          expect(await drafts(page)).toEqual([])
+          return savedTimes(1)
+        }
         await expect(page.getByRole('dialog').or(page.getByRole('alert'))).toContainText(/Ktoś zmienił|Dane zmieniły się/)
         expect(await typed(page)).toEqual(values)
         await savedTimes(1)
