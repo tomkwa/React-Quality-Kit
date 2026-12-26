@@ -1,4 +1,4 @@
-import type { Status, Values } from '@/domain/draft'
+import { hasReason, type Refusal, type Status, type Values } from '@/domain/draft'
 import { dayAndTime, timeOf } from '@/domain/time'
 import type { Form } from '@/queries/useSave'
 
@@ -25,28 +25,21 @@ export function changeOf({ draft, latest }: Pick<State, 'draft' | 'latest'>, fie
 
 export const labelOf = (labels: Values, field: string) => labels[field] ?? field
 
-const known: Values = {
-  CHANGED: 'Dane zmieniły się, odkąd je widzisz. Sprawdź je i zapisz ponownie.',
-  NOT_FOUND: 'Tych danych już nie ma. Ktoś mógł je usunąć.',
+const reasons: Record<number, string> = {
+  401: 'Jeszcze nie zapisano. Dane są na ekranie — zaloguj się, żeby dokończyć.',
+  412: 'Dane zmieniły się, odkąd je widzisz. Sprawdź je i zapisz ponownie.',
+  429: 'Za dużo prób naraz. Odczekaj chwilę i zapisz ponownie.',
 }
 
-function refused({ form: { refusal }, texts }: About): Message {
-  if (refusal?.status === 401)
-    return {
-      tone: 'error',
-      title: 'Wygasło logowanie',
-      text: 'Jeszcze nie zapisano. Dane są na ekranie — zaloguj się, żeby dokończyć.',
-      line: 'Dane zostały · wymagane logowanie',
-    }
-  const code = refusal?.status === 429 ? 'TOO_OFTEN' : (refusal?.code ?? '')
-  const reasons: Values = { TOO_OFTEN: 'Za dużo prób naraz. Odczekaj chwilę i zapisz ponownie.', ...known, ...texts.refusals }
-  return {
-    tone: 'error',
-    title: 'Nie można zapisać',
-    text: reasons[code] ?? 'Dane zostały na ekranie. Popraw je i zapisz ponownie.',
-    line: 'Nie zapisano',
-  }
-}
+const reasonOf = ({ status, code }: Refusal, { refusals }: SaveTexts) =>
+  refusals?.[code] ?? reasons[status] ?? 'Dane zostały na ekranie. Popraw je i zapisz ponownie.'
+
+const refused = ({ form: { refusal }, texts }: About): Message => ({
+  tone: 'error',
+  title: refusal?.status === 401 ? 'Wygasło logowanie' : 'Nie można zapisać',
+  text: refusal ? reasonOf(refusal, texts) : '',
+  line: refusal?.status === 401 ? 'Dane zostały · wymagane logowanie' : 'Nie zapisano',
+})
 
 function others({ form, texts }: About): Message {
   const list = form.others.map((field) => {
@@ -124,6 +117,8 @@ const messages: Record<Status, (about: About) => Message> = {
 
 export function messageOf({ form, texts, amount }: Pick<About, 'form' | 'texts' | 'amount'>) {
   const { submit = `Zapisz ${texts.what}`, once = 'nic nie zapisze się drugi raz' } = texts
-  const message = { action: submit, ...messages[form.status]({ form, texts, amount, submit, once }) }
-  return form.isOnlyHere && message.text ? { ...message, text: `${message.text} ${onlyHere}` } : message
+  const { status, refusal, isOnlyHere } = form
+  const message = { action: submit, ...messages[status]({ form, texts, amount, submit, once }) }
+  const text = [(status === 'other' || status === 'clash') && hasReason(refusal) && reasonOf(refusal, texts), message.text, isOnlyHere && onlyHere].filter(Boolean).join(' ')
+  return { ...message, text }
 }

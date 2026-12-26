@@ -211,6 +211,35 @@ test('odmowa reguły mówi, co poprawić, a po poprawce prosi o ponowny zapis', 
   expect(read()).toMatchObject({ price: '12' })
 })
 
+test('odmowa po cudzej zmianie: człowiek zawsze widzi powód', async ({ page }) => {
+  const { name, price, save, alert, dialog, ania } = await openBoxes(page)
+  const refuse = (change: () => void) =>
+    page.route('**/api/boxes/1', async (route) => {
+      if (route.request().method() === 'GET') return route.fallback()
+      change()
+      await route.fulfill({ status: 409, json: { error: 'TOO_CHEAP' } })
+    }, { times: 2 })
+  await refuse(() => {
+    ania({ price: '49' })
+    ania({ price: '45' })
+  })
+  await price.fill('42')
+  await save.click()
+  await expect(alert).toContainText('Nie można zapisać')
+  await expect(alert).toContainText('Najniższa cena to 10.')
+  await checkScreen(page)
+  await refuse(() => ania({ name: 'Kubek Ani' }))
+  await save.click()
+  await expect(alert).toContainText('Ktoś zmienił inne pole')
+  await expect(alert).toContainText('Najniższa cena to 10.')
+  await expect(name).toHaveValue('Kubek Ani')
+  await refuse(() => ania({ price: '49' }))
+  await page.getByRole('button', { name: 'Zapisz moją zmianę' }).click()
+  await expect(alert).toContainText('Zapis wstrzymany')
+  await expect(alert).toContainText('Najniższa cena to 10.')
+  await expect(dialog).toHaveCount(0)
+})
+
 test('każdy dokument ma swój szkic i swój komunikat', async ({ page }) => {
   const { name, save, other } = await openBoxes(page)
   await name.fill('Kubek 2')

@@ -59,10 +59,20 @@ type Situation = {
 
 const isSame = (values: Values, others: Values) => differing(values, others).length + differing(others, values).length === 0
 
-function statusOfDraft(draft: Draft, { version, fields, refusal, openedAt }: Situation) {
-  const { own, clashes } = compare(draft, fields)
-  if (own.length === 0) return null
-  if (draft.version !== version) return clashes.length > 0 ? 'clash' : 'other'
+export const hasReason = (refusal: Refusal | null): refusal is Refusal => refusal !== null && refusal.status !== 412
+
+function statusOfOthers(draft: Draft, { version, fields, refusal }: Situation) {
+  if (draft.version === version) return null
+  const { clashes, others } = compare(draft, fields)
+  if (clashes.length > 0) return 'clash'
+  return others.length > 0 || !hasReason(refusal) ? 'other' : null
+}
+
+function statusOfDraft(draft: Draft, situation: Situation) {
+  const { fields, refusal, openedAt } = situation
+  if (compare(draft, fields).own.length === 0) return null
+  const others = statusOfOthers(draft, situation)
+  if (others) return others
   if (!refusal) return draft.at < openedAt ? 'restored' : 'edited'
   const needsOtherData = refusal.status === 400 || refusal.status === 409
   return needsOtherData && !isSame(draft.mine, refusal.mine) ? 'corrected' : 'refused'
