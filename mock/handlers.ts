@@ -19,7 +19,9 @@ function place(body: Body<'/orders'>): [number, Answer<'/orders'> | { error: str
   return [200, { orderId: body.orderId, amountCents: due(body), status: 'invoiced' }]
 }
 
-export function answer(route: string, body: any): [number, object] {
+type Request = { params: Record<string, string>; query: URLSearchParams; body: any }
+
+export function answer(route: string, { body }: Request): [number, object] {
   switch (route) {
     case 'POST /orders/quote':
       return quote(body)

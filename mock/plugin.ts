@@ -8,15 +8,18 @@ const contract = JSON.parse(readFileSync(new URL('../contract/openapi.json', imp
 const ajv = new Ajv2020({ strict: false }).addSchema(contract, 'api')
 const pointer = (key: string) => encodeURIComponent(key.replaceAll('~', '~0').replaceAll('/', '~1'))
 
-export function respond(method: string, pathname: string, body: unknown): [number, object] {
-  const path = Object.keys(contract.paths).find((template) =>
-    new RegExp(`^${template.replaceAll(/\{\w+\}/g, '[^/]+')}$`).test(pathname),
-  )
-  const operation = path && contract.paths[path][method.toLowerCase()]
-  if (!operation) return [404, { error: 'NOT_FOUND' }]
-  const schema = `api#/paths/${pointer(path)}/${method.toLowerCase()}/requestBody/content/${pointer('application/json')}/schema`
-  if (operation.requestBody && !ajv.validate({ $ref: schema }, body)) return [400, { error: 'INVALID_REQUEST' }]
-  return answer(`${method} ${pathname}`, body)
+export function respond(method: string, url: URL, body: unknown): [number, object] {
+  const { pathname, searchParams: query } = url
+  for (const [path, operations] of Object.entries<any>(contract.paths)) {
+    const match = new RegExp(`^${path.replaceAll(/\{(\w+)\}/g, '(?<$1>[^/]+)')}$`).exec(pathname)
+    const operation = match && operations[method.toLowerCase()]
+    if (!operation) continue
+    const schema = `api#/paths/${pointer(path)}/${method.toLowerCase()}/requestBody/content/${pointer('application/json')}/schema`
+    if (operation.requestBody && !ajv.validate({ $ref: schema }, body)) return [400, { error: 'INVALID_REQUEST' }]
+    const params = Object.fromEntries(Object.entries(match.groups ?? {}).map(([name, value]) => [name, decodeURIComponent(value)]))
+    return answer(`${method} ${path}`, { params, query, body })
+  }
+  return [404, { error: 'NOT_FOUND' }]
 }
 
 export const mockApi = (): Plugin => ({
@@ -24,8 +27,8 @@ export const mockApi = (): Plugin => ({
   configureServer(server) {
     server.middlewares.use('/api', async (request, response, next) => {
       try {
-        const { pathname } = new URL(request.url ?? '/', 'http://mock')
-        const [status, body] = respond(request.method ?? 'GET', pathname, JSON.parse((await text(request)) || 'null'))
+        const url = new URL(request.url ?? '/', 'http://mock')
+        const [status, body] = respond(request.method ?? 'GET', url, JSON.parse((await text(request)) || 'null'))
         response.writeHead(status, { 'content-type': 'application/json' }).end(JSON.stringify(body))
       } catch (error) {
         next(error)

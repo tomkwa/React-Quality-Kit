@@ -5,7 +5,7 @@ Applies to this application's React and TypeScript source under `src/`. Follow t
 ## API and fake API
 
 - `contract/openapi.json` is the only description of the API. After changing it run `npm run api:types`. Never edit `src/queries/api.gen.ts` or `src/routeTree.gen.ts` by hand.
-- `npm run dev` uses the fake API in `mock/handlers.ts`, which refuses every request the contract refuses. `API_URL=http://127.0.0.1:3000 npm run dev` uses a real one.
+- `npm run dev` uses the fake API in `mock/handlers.ts`, which refuses every request the contract refuses. A handler is a `case` named like the contract, such as `'PATCH /orders/{orderId}'`, and gets `params`, `query` and `body`. `API_URL=http://127.0.0.1:3000 npm run dev` uses a real one.
 - Without a connection every request fails at once and the screen says so. `networkMode: 'always'` in `src/main.tsx` does that. The TanStack default waits in silence.
 - When a write may have reached the server and the answer is unknown, lock its fields and offer only a repeat with the same ID. See `src/features/Checkout.tsx`.
 
