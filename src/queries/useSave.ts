@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { useMutation, useMutationState, useQuery, useQueryClient, type MutationState } from '@tanstack/react-query'
 import { compare, edit, isNotSaved, merge, pick, statusOf, trim, type Draft, type Refusal, type Status, type Values } from '@/domain/draft'
-import { readDraft, useDraft, writeDraft } from '@/integrations/drafts'
+import { isOnlyHere, readDraft, useDraft, writeDraft } from '@/integrations/drafts'
 import { answer, ApiError } from './api'
 
 type Answer<Doc> = Promise<{ data?: Doc }>
@@ -35,6 +35,7 @@ export type Form<Doc, V extends Values> = {
   openedAt: number
   savedAt: number
   draft: Draft | null
+  isOnlyHere: boolean
   latest: Values
   own: string[]
   clashes: string[]
@@ -157,6 +158,7 @@ export function useSave<Doc extends { version: string }, V extends Values>(
     sendsUnchanged: save.creates === true || Object.keys(latest).length === 0,
     openedAt,
     draft,
+    isOnlyHere: isOnlyHere(name),
     latest,
     own,
     clashes,

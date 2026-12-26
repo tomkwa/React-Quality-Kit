@@ -62,10 +62,15 @@ function others({ form, texts }: About): Message {
   }
 }
 
+const onlyHere = 'Nie odświeżaj ani nie zamykaj tej karty: przeglądarka nie może tego zapamiętać.'
+
 const messages: Record<Status, (about: About) => Message> = {
   clean: () => ({ tone: 'quiet', line: 'Brak niezapisanych zmian' }),
   discarded: () => ({ tone: 'quiet', line: 'Odrzucono zmiany. Widzisz aktualne dane.' }),
-  edited: ({ amount }) => ({ tone: 'warn', line: amount ? `${amount} · niezapisane` : 'Masz niezapisane zmiany' }),
+  edited: ({ form, amount }) => ({
+    tone: 'warn',
+    line: form.isOnlyHere ? `${amount ?? 'Niezapisane'} · nie zamykaj tej karty` : amount ? `${amount} · niezapisane` : 'Masz niezapisane zmiany',
+  }),
   restored: ({ form: { draft, openedAt } }) => {
     const when = dayAndTime(draft?.at ?? openedAt, openedAt)
     return {
@@ -119,5 +124,6 @@ const messages: Record<Status, (about: About) => Message> = {
 
 export function messageOf({ form, texts, amount }: Pick<About, 'form' | 'texts' | 'amount'>) {
   const { submit = `Zapisz ${texts.what}`, once = 'nic nie zapisze się drugi raz' } = texts
-  return { action: submit, ...messages[form.status]({ form, texts, amount, submit, once }) }
+  const message = { action: submit, ...messages[form.status]({ form, texts, amount, submit, once }) }
+  return form.isOnlyHere && message.text ? { ...message, text: `${message.text} ${onlyHere}` } : message
 }

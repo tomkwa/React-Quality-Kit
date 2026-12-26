@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto'
-import type { APIRequestContext } from '@playwright/test'
-import { accidents, change, comeBack, drafts } from './accidents.ts'
-import { expect, test } from './test.ts'
+import type { APIRequestContext, Page } from '@playwright/test'
+import { accidents, change, comeBack, drafts, loseAnswer, onSave } from './accidents.ts'
+import { checkScreen, expect, test } from './test.ts'
 
 async function newOrder(request: APIRequestContext) {
   const orderId = randomUUID()
@@ -9,6 +9,21 @@ async function newOrder(request: APIRequestContext) {
   expect(answer.status()).toBe(200)
   return { screen: `/orders/${orderId}`, document: `/orders/${orderId}` }
 }
+
+// Really fills the memory of the browser, down to the last character.
+const fillMemory = (page: Page, key: string, [before, after]: [string, string] = ['', '']) =>
+  page.evaluate(
+    ([name, start, end]) => {
+      let text = ''
+      for (let size = 2 ** 23; size >= 1; size /= 2) {
+        try {
+          localStorage.setItem(name, start + text + 'x'.repeat(size) + end)
+          text += 'x'.repeat(size)
+        } catch {}
+      }
+    },
+    [key, before, after] as const,
+  )
 
 accidents('notatka', {
   open: newOrder,
@@ -64,4 +79,40 @@ test('ORD-13 gdy ktoś zapisał to samo, szkic znika i nie wraca po następnej z
   await comeBack(page)
   await expect(note).toHaveValue('Nie dzwonić')
   await expect(page.getByRole('alert')).toHaveCount(0)
+})
+
+test('ORD-16 pełna pamięć: najpierw znikają stare szkice, a wpisane przeżywa odświeżenie', async ({ page }) => {
+  await page.goto((await newOrder(page.request)).screen)
+  const note = page.getByLabel('Notatka')
+  await note.fill('krótka')
+  await fillMemory(page, 'draft::orders/dawne/note', ['{"version":"1.0","base":{"note":""},"mine":{"note":"', '"},"sent":null,"at":0}'])
+  await note.fill('ą'.repeat(400))
+  await expect(page.getByText('Masz niezapisane zmiany')).toBeVisible()
+  await page.reload()
+  await expect(note).toHaveValue('ą'.repeat(400))
+})
+
+test('ORD-17 pełna pamięć bez starych szkiców: starszy tekst nie wraca, a człowiek wie, że karty nie wolno zamknąć', async ({ page }) => {
+  await page.goto((await newOrder(page.request)).screen)
+  const note = page.getByLabel('Notatka')
+  await note.fill('krótka')
+  await fillMemory(page, 'cos-innego')
+  await note.fill('ą'.repeat(400))
+  await expect(page.getByText('Niezapisane · nie zamykaj tej karty')).toBeVisible()
+  expect(await drafts(page)).toEqual([])
+  const sent = await onSave(page, (route, turn) => (turn > 1 ? route.continue() : loseAnswer(route)))
+  await page.getByRole('button', { name: 'Zapisz notatkę' }).click()
+  await expect(page.getByRole('alert')).toContainText('Nie odświeżaj ani nie zamykaj tej karty')
+  await checkScreen(page)
+  await page.getByRole('button', { name: 'Sprawdź i dokończ' }).click()
+  await expect(page.getByText(/^Zapisano notatkę/)).toBeVisible()
+  expect(sent[1]).toEqual(sent[0])
+  await note.fill('ę'.repeat(400))
+  const asked = page.waitForEvent('dialog')
+  const reloaded = page.reload()
+  const question = await asked
+  expect(question.type()).toBe('beforeunload')
+  await question.accept()
+  await reloaded
+  await expect(note).toHaveValue('ą'.repeat(400))
 })

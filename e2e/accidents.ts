@@ -35,7 +35,7 @@ export async function onSave(page: Page, handler: (route: Route, turn: number) =
 }
 
 const pass = (route: Route) => route.continue()
-const loseAnswer = async (route: Route) => {
+export const loseAnswer = async (route: Route) => {
   await route.fetch()
   await route.abort()
 }

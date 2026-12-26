@@ -41,17 +41,45 @@ function announce() {
 
 export const readDraft = (name: string) => parse(read(name))
 
+function storedKeys() {
+  try {
+    return Object.keys(localStorage).filter((key) => key.startsWith(root))
+  } catch {
+    return []
+  }
+}
+
+function sweep() {
+  for (const key of storedKeys()) if (!key.startsWith(mine) || !parse(localStorage.getItem(key))) localStorage.removeItem(key)
+}
+
+function store(key: string, text: string) {
+  try {
+    localStorage.setItem(key, text)
+  } catch {
+    localStorage.removeItem(key)
+    sweep()
+    localStorage.setItem(key, text)
+  }
+}
+
 export function writeDraft(name: string, draft: Draft | null) {
   const key = mine + name
   onlyHere.delete(key)
   try {
-    if (draft) localStorage.setItem(key, JSON.stringify(draft))
+    if (draft) store(key, JSON.stringify(draft))
     else localStorage.removeItem(key)
   } catch {
     if (draft) onlyHere.set(key, JSON.stringify(draft))
   }
   announce()
 }
+
+export const isOnlyHere = (name: string) => onlyHere.has(mine + name)
+
+window.addEventListener('beforeunload', (event) => {
+  if (onlyHere.size > 0) event.preventDefault()
+})
 
 const wakes = ['storage', 'pageshow', 'focus']
 
@@ -75,14 +103,6 @@ export function useDraft(name: string, trim: (draft: Draft) => Draft | null) {
   return draft
 }
 
-function storedKeys() {
-  try {
-    return Object.keys(localStorage).filter((key) => key.startsWith(root))
-  } catch {
-    return []
-  }
-}
-
 export const allDrafts = () =>
   [...onlyHere.keys(), ...storedKeys()].flatMap((key) => {
     const name = key.slice(mine.length)
@@ -93,6 +113,6 @@ export const allDrafts = () =>
 export function openDrafts(person: string) {
   mine = `${root}${encodeURIComponent(person)}:`
   onlyHere.clear()
-  for (const key of storedKeys()) if (!key.startsWith(mine) || !parse(localStorage.getItem(key))) localStorage.removeItem(key)
+  sweep()
   announce()
 }
