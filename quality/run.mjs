@@ -46,12 +46,13 @@ const checks = {
   ],
 }
 const command = process.argv[2] ?? 'check'
-const gates = ['lint', 'types', 'a11y', 'arch', 'dead']
+const hasContract = existsSync('contract/openapi.json')
+const gates = ['lint', 'types', 'a11y', 'arch', 'dead', ...(hasContract ? ['contract'] : [])]
 const selection =
   { check: gates, review: ['lint', 'a11y', 'deps'], strict: [...gates, 'deps'] }[command] ??
-  (Object.hasOwn(checks, command) ? [command] : null)
+  (Object.hasOwn(checks, command) || (hasContract && command === 'contract') ? [command] : null)
 if (!Array.isArray(selection)) {
-  console.error('Use node quality/run.mjs check|strict|review|lint|types|a11y|arch|dead|deps')
+  console.error('Use node quality/run.mjs check|strict|review|lint|types|a11y|arch|dead|deps|contract')
   process.exit(2)
 }
 for (const path of ['src', 'tsconfig.json', 'package.json', 'quality/node_modules']) {
@@ -60,14 +61,16 @@ for (const path of ['src', 'tsconfig.json', 'package.json', 'quality/node_module
     process.exit(2)
   }
 }
+function commandOf(pkg, bin, ...args) {
+  const home = resolve(directory, 'node_modules', pkg)
+  return [resolve(home, JSON.parse(readFileSync(resolve(home, 'package.json'), 'utf8')).bin[bin]), ...args]
+}
 const failed = []
 for (const name of selection) {
-  const [pkg, bin, ...args] = checks[name]
-  const home = resolve(directory, 'node_modules', pkg)
-  const entry = JSON.parse(readFileSync(resolve(home, 'package.json'), 'utf8')).bin[bin]
+  const [script, ...args] = name === 'contract' ? [resolve(directory, 'contract.mjs')] : commandOf(...checks[name])
   if (command === 'strict' && ['lint', 'a11y'].includes(name)) args.push('--max-warnings', '0')
   console.log('\n▶ ' + name)
-  const result = spawnSync(process.execPath, [resolve(home, entry), ...args], { stdio: 'inherit' })
+  const result = spawnSync(process.execPath, [script, ...args], { stdio: 'inherit' })
   if (result.error) console.error(result.error)
   if (result.status !== 0) failed.push(name)
 }

@@ -3,6 +3,7 @@ import { join, dirname } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { spawnSync } from 'node:child_process'
 import { ESLint } from 'eslint'
+import { contractProblems } from './contract.mjs'
 
 const base = process.cwd()
 const home = dirname(fileURLToPath(import.meta.url))
@@ -35,6 +36,8 @@ function run(pkg, bin, args) {
 const boundary = 'project/effect-boundary'
 const comments = 'project/no-comments'
 const unsafeAssertion = '@typescript-eslint/no-unsafe-type-assertion'
+const oneClient = 'project/one-client'
+const adapters = 'no-restricted-globals'
 const compilerOptions = {
   strict: true,
   jsx: 'react-jsx',
@@ -324,8 +327,44 @@ const cases = [
     'valid query',
     null,
     `import {useQuery} from '@tanstack/react-query'
-    export function useRows(tenantId:string){return useQuery({queryKey:['rows',tenantId],queryFn:()=>fetch('/api/'+tenantId)})}`,
+    declare function load(path:string):Promise<Response>
+    export function useRows(tenantId:string){return useQuery({queryKey:['rows',tenantId],queryFn:()=>load('/api/'+tenantId)})}`,
   ],
+  ...['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'request'].map((method) => [
+    `${method} outside queries`,
+    oneClient,
+    `declare const api:{${method}(path:string):unknown}; export const send=()=>api.${method}('/orders')`,
+  ]),
+  ['computed POST outside queries', oneClient, "declare const api:{POST(path:string):unknown}; export const send=()=>api['POST']('/orders')"],
+  ['POST taken apart', oneClient, 'declare const api:{POST(path:string):unknown}; const {POST:send}=api; export const place=()=>send'],
+  ['POST under another name', oneClient, "import {api as client} from '@/queries/api'; export const send=()=>client.POST('/orders')"],
+  ['POST by a relative path', oneClient, "import {api as client} from '../queries/api'; export const send=()=>client.POST('/orders')"],
+  ['POST by namespace', oneClient, "import * as all from '@/queries/api'; export const send=()=>all.api.POST('/orders')"],
+  ['POST by a computed name', oneClient, "import {api} from '@/queries/api'; export const send=(name:'POST')=>api[name]('/orders')"],
+  ['API client given away', oneClient, "import {api} from '@/queries/api'; export const pass=(use:(client:typeof api)=>unknown)=>use(api)"],
+  ['API client renamed in queries', oneClient, "import {api} from './api'; export const client=api", 'queries/renamed.ts'],
+  ['API client passed on', oneClient, "export {api as client} from './api'", 'queries/passed.ts'],
+  ['POST given away by queries', oneClient, "import {api} from './api'; export const send=api.POST", 'queries/given.ts'],
+  ['beacon', oneClient, "export const send=()=>navigator.sendBeacon('/api/orders')"],
+  ['beacon in an adapter', oneClient, "export const send=()=>{const {sendBeacon}=navigator; return sendBeacon}", 'integrations/beacon.ts'],
+  ['direct fetch', adapters, "export const load=()=>fetch('/api/orders')", 'queries/fetch.ts'],
+  ['fetch in another adapter', adapters, "export const load=()=>fetch('/api/orders')", 'integrations/direct.ts'],
+  ['XMLHttpRequest', adapters, 'export const request=()=>new XMLHttpRequest()'],
+  ['XMLHttpRequest in an adapter', adapters, 'export const request=()=>new window.XMLHttpRequest()', 'integrations/request.ts'],
+  ['XMLHttpRequest taken out of window', oneClient, 'const {XMLHttpRequest:Request}=window; export const request=()=>new Request()'],
+  ['fetch taken out of window later', oneClient, 'let load:unknown; ({fetch:load}=window); export const run=()=>load'],
+  ['window fetch', adapters, "export const load=()=>window.fetch('/api/orders')"],
+  ...['localStorage', 'sessionStorage', 'indexedDB'].map((name) => [`${name} in a screen`, adapters, `export const memory=()=>${name}`]),
+  ['globalThis storage', adapters, 'export const memory=()=>globalThis.localStorage'],
+  ['valid own save', null, "import {useMutation} from '@tanstack/react-query'; export const useSend=()=>[useMutation(),'Idempotency-Key','If-Match']", 'queries/save.ts'],
+  ['valid send in queries', null, "declare const api:{PUT(path:string,o:object):unknown}; export const send=(header:object)=>api.PUT('/orders',{params:{header}})", 'queries/send.ts'],
+  ['valid read in queries', null, "declare const api:{GET(path:string):unknown}; export const load=()=>api.GET('/orders')", 'queries/load.ts'],
+  ['valid API client', null, "import createClient from 'openapi-fetch'; export const api=createClient", 'queries/api.ts'],
+  ['valid memory adapter', null, 'export const memory=()=>[localStorage,sessionStorage,indexedDB]', 'integrations/adapter.ts'],
+  ['valid network adapter', null, "export const load=()=>fetch('/a')", 'integrations/fetchInTime.ts'],
+  ['valid type of the API client', null, "import type {api} from '@/queries/api'; export type Client=typeof api"],
+  ['valid POST of something else', null, "declare const actions:{POST:()=>unknown;DELETE:()=>unknown}; const {DELETE}=actions; export const run=()=>[actions.POST(),DELETE()]"],
+  ['valid local name', null, 'export const run=(fetch:()=>number)=>fetch()'],
   ['plain JS', null, 'export const sum = (a,b) => a+b', 'features/sum.js'],
 ]
 try {
@@ -334,8 +373,10 @@ try {
   write('package.json', JSON.stringify({ name: 'fixture', private: true, dependencies: { next: '16.5.3' } }))
   write(
     'src/query-stub.d.ts',
-    "declare module '@tanstack/react-query' {export function useQuery(opts:{queryKey:unknown[],queryFn:()=>Promise<Response>}):unknown}",
+    "declare module '@tanstack/react-query' {export function useQuery(opts:{queryKey:unknown[],queryFn:()=>Promise<Response>}):unknown; export function useMutation():unknown}",
   )
+  write('src/api-stub.d.ts', "declare module '@/queries/api' {export const api:Record<'GET'|'POST',(path:string)=>unknown>}")
+  write('src/client-stub.d.ts', "declare module 'openapi-fetch' {const create:()=>unknown; export default create}")
   const files = cases.map(([, , code, path], i) => {
     const file = 'src/' + (path ?? 'features/case' + i + '.tsx')
     write(file, code)
@@ -410,6 +451,74 @@ try {
     viteArch === 1 && ova.includes('domain-is-independent') && !ova.includes('local-imports-resolve'),
     ova,
   )
+  rmSync('src', { recursive: true })
+  write('src/main.ts', "import './routes/index'; import './components/ui/box'; import './queries/api.gen'")
+  write('src/routes/index.ts', 'export const Route = 1')
+  write('src/components/ui/box.ts', 'export const Box = 1')
+  write('src/queries/api.gen.ts', '/* eslint-disable */\nexport const x: any = 1')
+  write('src/components/up.ts', "import '../routes/index'")
+  write('src/components/Loose.tsx', 'export const Loose = () => <Label>Name</Label>')
+  write('src/components/ui/label.tsx', 'export const Label = (props: object) => <label {...props} />')
+  const [, routes] = run('dependency-cruiser', 'depcruise', ['--config', 'quality/dependency-cruiser.cjs', 'src'])
+  verify('component imports a route', routes.includes('no-upward-imports'), routes)
+  const [a11yLabels, labels] = run('oxlint', 'oxlint', ['--config', 'quality/oxlint.json', '--format', 'unix', '--no-ignore', 'src'])
+  verify('label without a control', a11yLabels === 1 && /Loose\.tsx.*label-has-associated-control/.test(labels), labels)
+  verify('valid library label', a11yLabels === 1 && !/ui[\\/]label\.tsx/.test(labels), labels)
+  write('mock/handlers.ts', 'export const answer = 1')
+  write('src/components/fake.ts', "import '../../mock/handlers'")
+  const [fake, of] = run('dependency-cruiser', 'depcruise', ['--config', 'quality/dependency-cruiser.cjs', 'src'])
+  verify('fake API in the app', fake > 0 && of.includes('no-fake-api-in-the-app: src/components/fake.ts'), of)
+  verify('valid import inside the app', !/no-fake-api-in-the-app: src\/(?!components\/fake)/.test(of), of)
+  rmSync('src/components/fake.ts')
+  write('src/integrations/fetchInTime.ts', 'export const fetchInTime = 1')
+  write('src/queries/api.ts', "import 'openapi-fetch'; import '../integrations/fetchInTime'")
+  write('src/components/network.ts', "import '../integrations/fetchInTime'")
+  const clients = { static: "import 'openapi-fetch'", dynamic: "export const load=()=>import('openapi-fetch')", required: "require('openapi-fetch')" }
+  for (const [name, code] of Object.entries(clients)) write(`src/queries/${name}.js`, code)
+  const [, network] = run('dependency-cruiser', 'depcruise', ['--config', 'quality/dependency-cruiser.cjs', 'src'])
+  verify('network taken past the API client', network.includes('network-only-through-api: src/components/network.ts'), network)
+  verify('valid network under the API client', !network.includes('network-only-through-api: src/queries/api.ts'), network)
+  for (const name of Object.keys(clients)) {
+    verify(`second API client, ${name}`, network.includes(`network-only-through-api: src/queries/${name}.js`), network)
+    rmSync(`src/queries/${name}.js`)
+  }
+  rmSync('src/components/network.ts')
+  rmSync('src/queries/api.ts')
+  rmSync('src/integrations/fetchInTime.ts')
+  const [knip, exported] = run('knip', 'knip', ['--config', 'quality/knip.json', '--include', 'exports'])
+  verify('valid route, library and generated exports', knip === 0, exported)
+  verify('generated file is not linted', await lint.isPathIgnored(join(temp, 'src/queries/api.gen.ts')), '')
+  verify('invented generated file', !(await lint.isPathIgnored(join(temp, 'src/features/bypass.gen.ts'))), '')
+  const number = { $ref: '#/components/parameters/Number' }
+  const version = { name: 'If-Match', in: 'header', required: true }
+  const contract = (path, operation) => ({
+    paths: { [path]: operation },
+    components: { parameters: { Number: { name: 'Idempotency-Key', in: 'header', required: true } } },
+  })
+  const promises = [
+    ['save without a number', '/orders', { post: {} }, 'Idempotency-Key'],
+    ['save with an optional number', '/orders', { post: { parameters: [{ name: 'Idempotency-Key', in: 'header' }] } }, 'Idempotency-Key'],
+    ['number in the address', '/orders', { post: { parameters: [{ name: 'Idempotency-Key', in: 'query', required: true }] } }, 'Idempotency-Key'],
+    ['change without a version', '/orders/{id}/note', { put: { parameters: [number] } }, 'If-Match'],
+    ['number the operation makes optional', '/orders', { parameters: [number], post: { parameters: [{ name: 'idempotency-key', in: 'header', required: false }] } }, 'Idempotency-Key'],
+    ['delete without headers', '/orders/{id}', { delete: {} }, 'DELETE /orders/{id}'],
+    ['exception without a reason', '/quote', { post: { 'x-writes-nothing': ' ' } }, 'has to say why'],
+    ['exception that only says yes', '/quote', { post: { 'x-writes-nothing': true } }, 'has to say why'],
+    ['valid create', '/orders', { post: { parameters: [number] } }],
+    ['valid change', '/orders/{id}', { parameters: [version], patch: { parameters: [number] } }],
+    ['valid read', '/orders/{id}', { get: {} }],
+    ['valid exception', '/quote', { post: { 'x-writes-nothing': 'Only calculates.' } }],
+  ]
+  for (const [label, path, operation, expected] of promises) {
+    const problems = contractProblems(contract(path, operation))
+    verify('contract: ' + label, expected ? problems.some((problem) => problem.includes(expected)) : problems.length === 0, problems)
+  }
+  write('contract/openapi.json', JSON.stringify(contract('/orders', { post: {} })))
+  const [broken, ob] = runner('contract')
+  verify('contract check stops the run', broken === 1 && ob.includes('POST /orders'), ob)
+  write('contract/openapi.json', JSON.stringify(contract('/orders', { post: { parameters: [number] } })))
+  const [sound, os] = runner('contract')
+  verify('valid contract passes the run', sound === 0, os)
 } finally {
   process.chdir(base)
   rmSync(temp, { recursive: true, force: true })

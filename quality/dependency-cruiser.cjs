@@ -13,14 +13,16 @@ module.exports = {
     rule(
       'no-upward-imports',
       { path: '^src/(components|hooks|queries|stores|integrations|domain)/' },
-      { path: '^src/(features|app|pages)/' },
+      { path: '^src/(features|app|pages|routes)/' },
     ),
-    rule('no-route-imports-from-features', { path: '^src/features/' }, { path: '^src/(app|pages)/' }),
+    rule('no-route-imports-from-features', { path: '^src/features/' }, { path: '^src/(app|pages|routes)/' }),
     rule(
       'adapters-do-not-import-ui',
       { path: '^src/(queries|stores|integrations)/' },
       { path: '^src/(components|hooks)/' },
     ),
+    rule('network-only-through-api', { path: '^src/', pathNot: '^src/(queries/api|integrations/fetchInTime(\\.test)?)\\.ts$' }, { path: '^src/integrations/fetchInTime|(^|/)openapi-fetch(/|$)' }),
+    rule('no-fake-api-in-the-app', { path: '^src/' }, { path: '^(mock|e2e)/' }),
     rule(
       'local-imports-resolve',
       { path: '^src/' },

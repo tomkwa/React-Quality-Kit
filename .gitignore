@@ -4,7 +4,9 @@ dist/
 .next/
 graphify-out/
 *.tsbuildinfo
+reports/
 playwright/.auth/
 playwright-report/
 test-results/
 .react-quality-test-*/
+tmp/

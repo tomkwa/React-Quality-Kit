@@ -23,12 +23,12 @@ Uruchom w katalogu aplikacji po instalacji CLI. Skrypt ustawia trzy zmienne poda
 
 ```bash
 node quality/graph.mjs build
-node quality/graph.mjs callers filterProducts
-node quality/graph.mjs importers Catalog.tsx
-node quality/graph.mjs query "Catalog filterProducts" --budget 800 --depth 2
+node quality/graph.mjs callers useSave
+node quality/graph.mjs importers Checkout.tsx
+node quality/graph.mjs query "Checkout useQuote" --budget 800 --depth 2
 ```
 
-W załączonym katalogu demonstracyjnym wywołanie `callers` wskazuje komponent `Catalog`, a `importers` prowadzi do `src/main.tsx`. Raport znajdziesz pod `src/graphify-out/GRAPH_REPORT.md`. Planowanie zmiany zacznij od konsumentów, potem sprawdź źródła i dobierz testy.
+W szablonie `callers` wskazuje `useOrderSave`, a `importers` trasę `checkout.$orderId.tsx`. Raport znajdziesz pod `src/graphify-out/GRAPH_REPORT.md`. Planowanie zmiany zacznij od konsumentów, potem sprawdź źródła i dobierz testy.
 
 ### Równoważne polecenia CLI
 

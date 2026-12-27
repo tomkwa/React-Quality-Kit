@@ -15,6 +15,9 @@
   },
   "include": [
     "../src/**/*",
+    "../mock/**/*",
+    "../e2e/**/*",
+    "../*.config.ts",
     "../next-env.d.ts",
     "../.next/types/**/*.ts"
   ],

@@ -6,11 +6,12 @@ import react from '@eslint-react/eslint-plugin'
 import hooks from 'eslint-plugin-react-hooks'
 import query from '@tanstack/eslint-plugin-query'
 import next from '@next/eslint-plugin-next'
-import { readFileSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { relative } from 'node:path'
 
 const manifest = JSON.parse(readFileSync('package.json', 'utf8'))
 const isNext = Boolean(manifest.dependencies?.next || manifest.devDependencies?.next)
+const apiClient = 'src/queries/api.ts'
 const files = ['src/**/*.{js,jsx,ts,tsx,mts,cts,mjs,cjs}']
 const effects = new Set(['useEffect', 'useLayoutEffect', 'useInsertionEffect'])
 const hook = /^use[A-Z]/u
@@ -163,6 +164,46 @@ const local = {
         }
       },
     })),
+    'one-client': rule((ctx) => {
+      const isQuery = projectPath(ctx).startsWith('src/queries/')
+      const names = new Set(['api'])
+      const isApi = (n) => (n?.type === 'Identifier' ? names.has(n.name) : prop(n) === 'api')
+      const reach = (n) => report(ctx, n, 'Send requests from src/queries/ only. Call api.POST(...) directly, under its own name.')
+      const check = (n, name) => {
+        if (name === 'sendBeacon') report(ctx, n, 'Send requests from src/queries/. Nobody hears the answer to a beacon.')
+      }
+      const isRequest = (name) => typeof name !== 'string' || /^(?:GET|POST|PUT|PATCH|DELETE|request)$/u.test(name)
+      const source = (n) => {
+        const from = n.source?.value
+        if (/^(?:\.\.?|@\/queries)\/(?:.*\/)?api(?:\.ts)?$/u.test(from)) client(n)
+      }
+      const client = (n) => {
+        if (n.type === 'ExportAllDeclaration') reach(n)
+        for (const s of n.specifiers ?? []) {
+          if (key(s.type === 'ExportSpecifier' ? s.local : s.imported) !== 'api') continue
+          if (s.type === 'ExportSpecifier') reach(s)
+          else names.add(s.local.name)
+          for (const { identifier } of ctx.sourceCode.getDeclaredVariables(s).flatMap((v) => v.references))
+            if (identifier.parent.object !== identifier && identifier.parent.type !== 'TSTypeQuery') reach(identifier)
+        }
+      }
+      return {
+        ImportDeclaration: source,
+        ExportNamedDeclaration: source,
+        ExportAllDeclaration: source,
+        MemberExpression(n) {
+          check(n, prop(n))
+          if (isApi(n.object) && isRequest(prop(n)) && !(isQuery && called(n))) reach(n)
+        },
+        'ObjectPattern > Property'(n) {
+          check(n, key(n.key))
+          const { init, right } = n.parent.parent
+          if (isApi(init ?? right) && isRequest(key(n.key))) reach(n)
+          if (/^(?:window|globalThis|self)$/u.test((init ?? right)?.name) && /^(?:fetch|XMLHttpRequest|localStorage|sessionStorage|indexedDB)$/u.test(key(n.key)))
+            report(ctx, n, 'Use the network and the browser memory under their own names, so that the checks see them.')
+        },
+      }
+    }),
     review: rule((ctx) => {
       const { resolve } = reactNames(ctx)
       const counts = new Map()
@@ -203,12 +244,27 @@ const local = {
     }, 'suggestion'),
   },
 }
+const forbid = (...names) => ({
+  'no-restricted-globals': [
+    'error',
+    {
+      globals: names.map((name) => ({
+        name,
+        message:
+          'Only src/integrations/ talks to the browser memory, and only fetchInTime.ts there to the network. Use api from src/queries/.',
+      })),
+      checkGlobalObject: true,
+    },
+  ],
+})
 const reactPreset = react.configs['recommended-typescript']
 export default defineConfig([
   globalIgnores([
     '**/node_modules/**',
     '**/graphify-out/**',
     'quality/**',
+    'src/routeTree.gen.ts',
+    'src/queries/api.gen.ts',
   ]),
   { linterOptions: { noInlineConfig: true, reportUnusedDisableDirectives: 'error' } },
   {
@@ -271,7 +327,10 @@ export default defineConfig([
       '@eslint-react/no-implicit-key': 'error',
       '@typescript-eslint/no-explicit-any': 'error',
       '@typescript-eslint/no-non-null-assertion': 'error',
-      '@typescript-eslint/no-floating-promises': ['error', { ignoreVoid: false }],
+      '@typescript-eslint/no-floating-promises': [
+        'error',
+        { ignoreVoid: false, allowForKnownSafeCalls: [{ from: 'package', package: 'node:test', name: ['test', 'describe'] }] },
+      ],
       '@typescript-eslint/no-misused-promises': 'error',
       '@typescript-eslint/no-unnecessary-type-assertion': 'error',
       '@typescript-eslint/no-unsafe-type-assertion': 'error',
@@ -279,6 +338,15 @@ export default defineConfig([
       '@typescript-eslint/consistent-type-imports': 'warn',
     },
   },
+  { files: ['src/components/ui/**'], rules: { '@typescript-eslint/consistent-type-imports': 'off' } },
+  ...(existsSync(apiClient)
+    ? [
+        { files, rules: { 'project/one-client': 'error' } },
+        { files, rules: forbid('fetch', 'XMLHttpRequest', 'localStorage', 'sessionStorage', 'indexedDB') },
+        { files: ['src/integrations/**'], rules: forbid('fetch', 'XMLHttpRequest') },
+        { files: ['src/integrations/fetchInTime.ts'], rules: forbid('XMLHttpRequest') },
+      ]
+    : []),
   ...(isNext
     ? [
         {
