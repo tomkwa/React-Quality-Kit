@@ -20,10 +20,10 @@ const placeNew = () => ({ to: '/checkout/$orderId', params: { orderId: crypto.ra
 function stageOf(order: Order | null | undefined, save: Save) {
   if (save.isUndecided) return 'unsure'
   if (save.refusal?.status === 410) return 'gone'
-  if (order === undefined) return 'unread'
-  if (order === null) return save.saved ? 'gone' : 'open'
   if (save.refusal?.status === 409) return 'taken'
-  return save.saved ? 'placed' : 'found'
+  if (save.saved) return order === null ? 'gone' : 'placed'
+  if (order === null) return 'open'
+  return order ? 'found' : 'unread'
 }
 
 const knownWithoutReading = new Set(['unsure', 'gone', 'placed'])
@@ -38,7 +38,7 @@ export function Checkout({ orderId }: { orderId: string }) {
     <main className="mx-auto grid max-w-3xl gap-6 p-6">
       {!knownWithoutReading.has(stage) && <Reading order={order} />}
       {hasForm && <OrderForm save={save} form={form} />}
-      {!hasForm && stage !== 'unread' && <Result {...outcomes[stage]} order={stage === 'gone' ? null : order.data} />}
+      {!hasForm && stage !== 'unread' && <Result {...outcomes[stage]} order={stage === 'gone' ? null : (order.data ?? save.saved)} />}
       <LeaveGuard isUnsafe={hasForm && form.isTouched} warning={warnings[stage === 'unsure' ? 'unsure' : 'open']} />
     </main>
   )
@@ -166,7 +166,7 @@ function OrderForm({ save, form }: { save: Save; form: ReturnType<typeof useOrde
           </div>
           <div className="flex justify-end gap-3">
             {save.isUnknown && (
-              <Button type="button" variant="outline" size="lg" onClick={save.giveUp}>
+              <Button type="button" variant="outline" size="lg" onClick={() => save.giveUp()}>
                 Porzuć próbę
               </Button>
             )}
@@ -195,14 +195,18 @@ function Due({ quote }: { quote: ReturnType<typeof useQuote> }) {
 }
 
 const reasons: Record<number, string> = {
-  401: 'Wygasło logowanie. Zaloguj się w drugiej karcie i zamów ponownie.',
+  401: 'Wygasło logowanie. Zaloguj się w drugiej karcie i spróbuj ponownie.',
   403: 'Nie masz prawa składać zamówień.',
-  409: 'Pod tym numerem jest już inne zamówienie.',
 }
 
 function OrderState({ save, isWaiting }: { save: Save; isWaiting: boolean }) {
-  if (save.isSaving) return <Notice tone="wait">Wysyłam zamówienie…</Notice>
-  if (save.isUnknown) return <Notice tone="warn">Nie wiemy, czy zamówienie doszło. Kliknij „Sprawdź i dokończ”, nie zapłacisz drugi raz. Żeby poprawić cenę, porzuć próbę.</Notice>
+  if (save.isSaving) return <Notice tone="wait">{save.isChecking ? 'Sprawdzam, czy zamówienie doszło…' : 'Wysyłam zamówienie…'}</Notice>
+  if (save.isUnknown) return <Unknown refusal={save.refusal} />
   if (save.refusal) return <Notice tone="error">Nie zamówiono. {reasons[save.refusal.status] ?? 'Serwer odmówił. Sprawdź cenę i spróbuj ponownie.'}</Notice>
   return isWaiting && <Notice tone="wait">Czekamy na cenę do zapłaty</Notice>
+}
+
+function Unknown({ refusal }: { refusal: Save['refusal'] }) {
+  const waysOut = 'Kliknij „Sprawdź i dokończ”, nie zapłacisz drugi raz. Żeby poprawić cenę, porzuć próbę.'
+  return <Notice tone="warn">{['Nie wiemy, czy zamówienie doszło.', refusal && reasons[refusal.status], waysOut].filter(Boolean).join(' ')}</Notice>
 }

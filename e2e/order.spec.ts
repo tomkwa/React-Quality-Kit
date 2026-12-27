@@ -99,7 +99,7 @@ test('NOTE-06 ktoś zmienił notatkę: moja zostaje, widzę jego i dopiero wtedy
   await note(page).fill('Moja')
   await someoneNotes(page.request, orderId, 'Od Ani')
   await save(page).click()
-  await expect(alert(page)).toContainText('Ktoś zmienił notatkę na: „Od Ani”. Twoja nie jest zapisana.')
+  await expect(alert(page)).toHaveText('Ktoś zmienił notatkę na: „Od Ani”. Twoja nie jest zapisana. Zastąp tamtą albo odrzuć swoją.')
   await expect(note(page)).toHaveValue('Moja')
   expect(await readOrder(page.request, orderId)).toMatchObject({ note: 'Od Ani' })
   await expect(save(page)).toHaveCount(0)
@@ -330,7 +330,7 @@ test('NOTE-21 wyjście, gdy nie wiadomo: po powrocie ekran nadal to mówi i koń
 
 test('NOTE-22 odmowa, a potem cudza zmiana: widać jej treść, zanim przycisk ją zastąpi', async ({ page }) => {
   const orderId = await open(page)
-  await onSave(page, (route, turn) => (turn === 1 ? refuse(401, 'UNAUTHORIZED')(route) : pass(route)))
+  const sent = await onSave(page, (route, turn) => (turn === 1 ? refuse(401, 'UNAUTHORIZED')(route) : pass(route)))
   await note(page).fill('Moja')
   await save(page).click()
   await expect(alert(page)).toContainText('Nie zapisano. Wygasło logowanie.')
@@ -340,6 +340,7 @@ test('NOTE-22 odmowa, a potem cudza zmiana: widać jej treść, zanim przycisk j
   await page.getByRole('button', { name: 'Zastąp notatkę' }).click()
   await expect(saved(page)).toBeVisible()
   await expect(alert(page)).toHaveCount(0)
+  expect(sent[1]?.['id']).not.toBe(sent[0]?.['id'])
 })
 
 test('NOTE-23 odmowa, bo ktoś zapisał dokładnie to samo: ekran nie mówi, że nie zapisano', async ({ page }) => {
@@ -396,12 +397,16 @@ test('NOTE-26 porzucona próba, która jednak doszła: ekran mówi, że notatka 
   await note(page).fill('Pierwsza')
   await save(page).click()
   await giveUp(page).click()
-  await expect(page.getByText('Taka notatka jest już zapisana.')).toBeVisible()
+  await expect(saved(page)).toBeVisible()
   await expect(save(page)).toBeDisabled()
+  await someoneNotes(page.request, orderId, 'Od Ani')
+  await comeBack(page)
+  await expect(note(page)).toHaveValue('Od Ani')
+  await expect(alert(page)).toHaveCount(0)
   await note(page).fill('Druga')
   await save(page).click()
   await expect(saved(page)).toBeVisible()
-  expect(await readOrder(page.request, orderId)).toMatchObject({ note: 'Druga', version: '3.0' })
+  expect(await readOrder(page.request, orderId)).toMatchObject({ note: 'Druga', version: '4.0' })
 })
 
 test('NOTE-27 „Zapisano” znika po wyjściu i nie wraca, także gdy ktoś potem zmienił notatkę', async ({ page }) => {
@@ -419,4 +424,83 @@ test('NOTE-27 „Zapisano” znika po wyjściu i nie wraca, także gdy ktoś pot
   await page.getByRole('link', { name: 'Zobacz zamówienie' }).click()
   await expect(note(page)).toHaveValue('Od Ani')
   await expect(page.getByText(/Zapisano/)).toHaveCount(0)
+})
+
+test('NOTE-28 porzucenie próby czeka na odczyt, a bez niego ekran nadal mówi, że nie wie', async ({ page }) => {
+  const orderId = await open(page)
+  await onSave(page, loseAnswer)
+  await note(page).fill('Pierwsza')
+  await save(page).click()
+  await expect(giveUp(page)).toBeVisible()
+  const slow = gate()
+  await page.route(`**/api/orders/${orderId}`, async (route) => {
+    await slow.opened
+    await refuse(503, 'DOWN')(route)
+  })
+  await giveUp(page).click()
+  await expect(page.getByText('Sprawdzam, co jest zapisane…')).toBeVisible()
+  await expect(note(page)).not.toBeEditable()
+  await expect(page.getByRole('main').getByRole('button').and(page.locator(':not([aria-disabled=true]):not([disabled])'))).toHaveCount(0)
+  slow.open()
+  await expect(alert(page)).toContainText('Nie wiemy, czy notatka się zapisała.')
+  await expect(note(page)).not.toBeEditable()
+  await page.unroute(`**/api/orders/${orderId}`)
+  await giveUp(page).click()
+  await expect(saved(page)).toBeVisible()
+})
+
+test('NOTE-29 porzucona próba, która nie doszła, a ktoś zmienił notatkę: widać jego treść przed zastąpieniem', async ({ page }) => {
+  const orderId = await open(page)
+  await onSave(page, (route, turn) => (turn === 1 ? refuse(500, 'FAIL')(route) : pass(route)))
+  await note(page).fill('Moja')
+  await save(page).click()
+  await expect(giveUp(page)).toBeVisible()
+  await someoneNotes(page.request, orderId, 'Od Ani')
+  await giveUp(page).click()
+  await expect(alert(page)).toContainText('Ktoś zmienił notatkę na: „Od Ani”.')
+  await expect(note(page)).toHaveValue('Moja')
+  await expect(page.getByRole('button', { name: 'Zastąp notatkę' })).toBeEnabled()
+})
+
+test('NOTE-30 zapis odmówiony, bo zamówienia już nie ma, a odczyt się nie udaje: ekran podaje powód', async ({ page }) => {
+  const orderId = await open(page)
+  await breakReads(page, orderId, 503)
+  await onSave(page, refuse(404, 'NOT_FOUND'))
+  await note(page).fill('Moja')
+  await save(page).click()
+  await expect(page.getByText('Nie zapisano. Nie ma już takiego zamówienia.')).toBeVisible()
+  await expect(note(page)).toHaveValue('Moja')
+})
+
+test('NOTE-31 przy brakującym zamówieniu ekran pyta o wyjście tylko raz i tylko o wpisany tekst', async ({ page }) => {
+  await openFromCheckout(page)
+  await note(page).fill('Moja')
+  await page.route('**/api/orders/*/note', refuse(404, 'NOT_FOUND'))
+  await breakReads(page, '*', 404)
+  await save(page).click()
+  await expect(alert(page)).toContainText('Nie ma takiego zamówienia.')
+  await page.goBack()
+  await page.getByRole('dialog').getByRole('button', { name: 'Wyjdź' }).click()
+  await expect(page).toHaveURL(/checkout/)
+  await page.goForward()
+  await expect(page.getByLabel('Twoja notatka')).toHaveValue('Moja')
+  await page.goBack()
+  await expect(page).toHaveURL(/checkout/)
+})
+
+test('NOTE-32 wygasłe logowanie przy sprawdzaniu nic nie mówi o pierwszej próbie', async ({ page }) => {
+  const orderId = await open(page)
+  await onSave(page, (route, turn) => (turn === 1 ? loseAnswer(route) : refuse(401, 'UNAUTHORIZED')(route)))
+  await breakReads(page, orderId, 401)
+  await note(page).fill('Pierwsza')
+  await save(page).click()
+  for (const button of [finish(page), giveUp(page)]) {
+    await button.click()
+    await expect(alert(page)).toContainText('Nie wiemy, czy notatka się zapisała. Wygasło logowanie.')
+    await expect(page.getByText(/Nie zapisano|niezapisane/)).toHaveCount(0)
+    await expect(note(page)).not.toBeEditable()
+  }
+  await page.unroute(`**/api/orders/${orderId}`)
+  await giveUp(page).click()
+  await expect(saved(page)).toBeVisible()
 })

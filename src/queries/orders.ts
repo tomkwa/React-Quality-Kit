@@ -13,11 +13,10 @@ const missingAsNull = (error: unknown) => {
   throw error
 }
 
-const orderQuery = (orderId: string) =>
-  queryOptions({
-    queryKey: ['order', orderId],
-    queryFn: ({ signal }) => answer(api.GET('/orders/{orderId}', { params: { path: { orderId } }, signal })).catch(missingAsNull),
-  })
+const readOrder = (orderId: string, signal?: AbortSignal) =>
+  answer(api.GET('/orders/{orderId}', { params: { path: { orderId } }, signal: signal ?? null })).catch(missingAsNull)
+
+const orderQuery = (orderId: string) => queryOptions({ queryKey: ['order', orderId], queryFn: ({ signal }) => readOrder(orderId, signal) })
 
 export const useOrder = (orderId: string) => useQuery(orderQuery(orderId))
 
@@ -35,28 +34,44 @@ async function show(client: QueryClient, saved: Order) {
   client.setQueryData(queryKey, saved)
 }
 
-function useOrderSave<Content>(orderId: string, action: string, send: (content: Content, id: string) => Promise<Order>) {
+type OrderSave<Content> = {
+  action: string
+  send: (content: Content, id: string) => Promise<Order>
+  isIn: (order: Order, content: Content) => boolean
+}
+
+function useOrderSave<Content>(orderId: string, { action, send, isIn }: OrderSave<Content>) {
   const client = useQueryClient()
   return useSave({
     record: orderId,
     action,
     send,
-    onSaved: (saved: Order) => show(client, saved),
-    readAgain: () => client.invalidateQueries(orderQuery(orderId)),
+    findSaved: async (content) => {
+      const order = await readOrder(orderId)
+      return order && isIn(order, content) ? order : null
+    },
+    onSaved: (saved) => show(client, saved),
+    onRefused: () => client.invalidateQueries(orderQuery(orderId)),
   })
 }
 
 export const useNewOrder = (orderId: string) =>
-  useOrderSave(orderId, 'new', (order: Omit<NewOrder, 'orderId'>, id) =>
-    answer(api.POST('/orders', { params: { header: { 'Idempotency-Key': id } }, body: { ...order, orderId } })),
-  )
+  useOrderSave(orderId, {
+    action: 'new',
+    send: (order: Omit<NewOrder, 'orderId'>, id) =>
+      answer(api.POST('/orders', { params: { header: { 'Idempotency-Key': id } }, body: { ...order, orderId } })),
+    isIn: () => true,
+  })
 
 export const useOrderNote = (orderId: string) =>
-  useOrderSave(orderId, 'note', ({ text, version }: Draft & { version: string }, id) =>
-    answer(
-      api.PUT('/orders/{orderId}/note', {
-        params: { path: { orderId }, header: { 'Idempotency-Key': id, 'If-Match': `"${version}"` } },
-        body: { note: text },
-      }),
-    ),
-  )
+  useOrderSave(orderId, {
+    action: 'note',
+    send: ({ text, version }: Draft & { version: string }, id) =>
+      answer(
+        api.PUT('/orders/{orderId}/note', {
+          params: { path: { orderId }, header: { 'Idempotency-Key': id, 'If-Match': `"${version}"` } },
+          body: { note: text },
+        }),
+      ),
+    isIn: ({ note }, { text }) => note === text,
+  })

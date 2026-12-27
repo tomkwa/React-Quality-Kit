@@ -209,7 +209,7 @@ test('ORD-14 powrót do dawnej ceny czeka na świeżą wycenę, a po zamówieniu
   expect(quotes).toBe(before)
 })
 
-test('ORD-15 zajęty numer i nieudany odczyt: ekran nie każe poprawiać ceny', async ({ page }) => {
+test('ORD-15 zajęty numer i nieudany odczyt: ekran nie każe poprawiać ceny i prowadzi do nowego zamówienia', async ({ page }) => {
   await page.goto('/')
   await price(page).fill('100')
   await expect(order(page)).toBeEnabled()
@@ -217,10 +217,11 @@ test('ORD-15 zajęty numer i nieudany odczyt: ekran nie każe poprawiać ceny', 
   let isBroken = true
   await page.route(`**/api/orders/${idOf(page)}`, (route) => (isBroken ? refuse(503, 'DOWN')(route) : pass(route)))
   await order(page).click()
-  await expect(page.getByText('Pod tym numerem jest już inne zamówienie.')).toBeVisible()
+  await expect(page.getByRole('heading')).toHaveText('To zamówienie już było')
+  await expect(page.getByRole('button')).toHaveText(['Wczytaj ponownie', 'Nowe zamówienie'])
   isBroken = false
   await page.getByRole('button', { name: 'Wczytaj ponownie' }).click()
-  await expect(page.getByRole('heading')).toHaveText('To zamówienie już było')
+  await expect(page.getByText(invoice('50,00'))).toBeVisible()
 })
 
 test('ORD-16 kwota ponad limit ma własny powód, a zły numer w adresie zaczyna nowe zamówienie', async ({ page }) => {
@@ -313,12 +314,33 @@ test('ORD-22 serwer stale zwraca błąd: można porzucić próbę, poprawić cen
   expect(sent[2]?.['body']).toMatchObject({ orderId: idOf(page) })
 })
 
-test('ORD-23 porzucona próba, która jednak doszła: ekran pokazuje to zamówienie, a nie formularz', async ({ page }) => {
+test('ORD-23 porzucona próba, która jednak doszła: dopóki nie wiadomo, formularz czeka, a potem widać to zamówienie', async ({ page }) => {
   await page.goto('/')
-  await onSave(page, loseAnswer)
+  const sent = await onSave(page, loseAnswer)
   await price(page).fill('100')
   await order(page).click()
+  await expect(giveUp(page)).toBeVisible()
+  const slow = gate()
+  await page.route(`**/api/orders/${idOf(page)}`, async (route) => {
+    await slow.opened
+    await pass(route)
+  })
   await giveUp(page).click()
-  await expect(page.getByRole('heading')).toHaveText('To zamówienie już jest')
-  await expect(page.getByRole('status')).toContainText(invoice('100,00'))
+  await expect(page.getByText('Sprawdzam, czy zamówienie doszło…')).toBeVisible()
+  await expect(price(page)).toBeDisabled()
+  slow.open()
+  await expect(placed(page)).toHaveText(invoice('100,00'))
+  expect(sent).toHaveLength(1)
+})
+
+test('ORD-24 wygasłe logowanie przy sprawdzaniu nic nie mówi o pierwszej próbie', async ({ page }) => {
+  await page.goto('/')
+  await onSave(page, (route, turn) => (turn === 1 ? loseAnswer(route) : refuse(401, 'UNAUTHORIZED')(route)))
+  await price(page).fill('100')
+  await order(page).click()
+  await finish(page).click()
+  await expect(page.getByRole('alert')).toContainText('Nie wiemy, czy zamówienie doszło. Wygasło logowanie.')
+  await expect(price(page)).toBeDisabled()
+  await giveUp(page).click()
+  await expect(placed(page)).toHaveText(invoice('100,00'))
 })

@@ -1,33 +1,43 @@
 import { useState } from 'react'
 import { useMutation, useMutationState, useQueryClient, type MutationState } from '@tanstack/react-query'
-import { isRefusal } from './api'
+import { ApiError, isRefusal } from './api'
 
-type Attempt<Content> = { id: string; content: Content }
+type Step = 'save' | 'repeat' | 'check'
+type Attempt<Content> = { id: string; content: Content; step: Step }
 type Last<Content, Saved> = MutationState<Saved, Error, Attempt<Content>>
 type Save<Content, Saved> = {
   record: string
   action: string
   send: (content: Content, id: string) => Promise<Saved>
+  findSaved: (content: Content) => Promise<Saved | null>
   onSaved: (saved: Saved) => Promise<void>
-  readAgain: () => Promise<void>
+  onRefused: () => Promise<void>
 }
 
+const notSaved = 'NOT_SAVED'
+const statusesAboutThePerson = [401, 403, 429]
+
+const isDecided = (error: unknown, step: Step | undefined) =>
+  isRefusal(error) && (step === 'save' || !statusesAboutThePerson.includes(error.status))
+
+const refusalIn = (error: unknown) => (isRefusal(error) && error.code !== notSaved ? error : null)
+
 function outcomeOf<Content, Saved>({ status, error, variables, data }: Partial<Last<Content, Saved>>) {
-  const refusal = isRefusal(error) ? error : null
   const isSaving = status === 'pending'
-  const isUnknown = status === 'error' && refusal === null
+  const isUnknown = status === 'error' && !isDecided(error, variables?.step)
   return {
     isSaving,
+    isChecking: isSaving && variables?.step === 'check',
     isUnknown,
     isUndecided: isSaving || isUnknown,
-    refusal,
+    refusal: refusalIn(error),
     saved: data,
     sent: variables?.content,
     unsaved: status === 'success' ? undefined : variables?.content,
   }
 }
 
-export function useSave<Content, Saved>({ record, action, send, onSaved, readAgain }: Save<Content, Saved>) {
+export function useSave<Content, Saved>({ record, action, send, findSaved, onSaved, onRefused }: Save<Content, Saved>) {
   const client = useQueryClient()
   const mutationKey = ['save', record, action]
   const last = useMutationState<Last<Content, Saved>>({ filters: { mutationKey, exact: true } }).at(-1)
@@ -36,9 +46,13 @@ export function useSave<Content, Saved>({ record, action, send, onSaved, readAga
   const { mutate } = useMutation({
     mutationKey,
     gcTime: Infinity,
-    mutationFn: ({ id, content }: Attempt<Content>) => send(content, id),
+    mutationFn: async ({ id, content, step }: Attempt<Content>) => {
+      const saved = step === 'check' ? await findSaved(content) : await send(content, id)
+      if (saved === null) throw new ApiError(404, notSaved)
+      return saved
+    },
     onSuccess: onSaved,
-    onError: (failure) => (isRefusal(failure) ? readAgain() : undefined),
+    onError: (failure, { step }) => (isDecided(failure, step) ? onRefused() : undefined),
   })
   const forget = () => {
     const attempts = client.getMutationCache()
@@ -52,14 +66,13 @@ export function useSave<Content, Saved>({ record, action, send, onSaved, readAga
   return {
     ...outcomeOf(last ?? {}),
     isSavedNow: savedId !== undefined && savedId !== savedBefore,
-    save: (content: Content, onDone?: () => void) => start({ id: crypto.randomUUID(), content }, onDone),
+    save: (content: Content, onDone?: () => void) => start({ id: crypto.randomUUID(), content, step: 'save' }, onDone),
     repeat: (onDone?: () => void) => {
-      if (last?.variables) start(last.variables, onDone)
+      if (last?.variables) start({ ...last.variables, step: 'repeat' }, onDone)
+    },
+    giveUp: (onDone?: () => void) => {
+      if (last?.variables) start({ ...last.variables, step: 'check' }, onDone)
     },
     forget,
-    giveUp: () => {
-      forget()
-      readAgain().catch(reportError)
-    },
   }
 }
