@@ -285,7 +285,7 @@ test('NOTE-19 zapis doszedł, a zamówienia już nie ma: ekran nie nazywa notatk
   await expect(page.getByLabel('Twoja notatka')).toHaveValue('Ważna')
   await expect(page.getByText('niezapisana')).toHaveCount(0)
   await page.goBack()
-  await expect(page).toHaveURL(/checkout/)
+  await expect(page.getByRole('heading')).toHaveText('Zamówienie usunięte')
 })
 
 test('NOTE-20 odmowa po wyjściu: po powrocie widać ją i tekst, aż człowiek zdecyduje', async ({ page }) => {
@@ -481,11 +481,11 @@ test('NOTE-31 przy brakującym zamówieniu ekran pyta o wyjście tylko raz i tyl
   await expect(alert(page)).toContainText('Nie ma takiego zamówienia.')
   await page.goBack()
   await page.getByRole('dialog').getByRole('button', { name: 'Wyjdź' }).click()
-  await expect(page).toHaveURL(/checkout/)
+  await expect(page.getByRole('heading')).toHaveText('Zamówienie usunięte')
   await page.goForward()
   await expect(page.getByLabel('Twoja notatka')).toHaveValue('Moja')
   await page.goBack()
-  await expect(page).toHaveURL(/checkout/)
+  await expect(page.getByRole('heading')).toHaveText('Zamówienie usunięte')
 })
 
 test('NOTE-32 wygasłe logowanie przy sprawdzaniu nic nie mówi o pierwszej próbie', async ({ page }) => {
