@@ -13,6 +13,8 @@ npx playwright install chromium webkit
 npm run dev
 ```
 
+Na Linuksie dodaj do instalacji przeglądarek `--with-deps`, bo potrzebują też bibliotek systemowych.
+
 Ekran wyceny i zakupu działa pod `http://localhost:5173` na atrapie API. Po zakupie prowadzi do zamówienia z notatką, czyli przykładu zmiany dokumentu. Z prawdziwym API uruchom `API_URL=http://127.0.0.1:3000 npm run dev`. Przykład pasuje do zamówień z szablonu [fastify-agent-harness](https://github.com/tomkwa/fastify-agent-harness). Na fizycznym iPadzie otwórz aplikację przez HTTPS, bo zwykłe `http://` z adresem w sieci lokalnej blokuje `crypto.randomUUID()`.
 
 | Polecenie | Co sprawdza lub robi |
@@ -22,7 +24,7 @@ Ekran wyceny i zakupu działa pod `http://localhost:5173` na atrapie API. Po zak
 | `npm run test:browser` | Scenariusze i próby zepsucia na desktopie (Chromium) i iPadzie (WebKit), z nagraniem w `reports/browser/` |
 | `npm run policy:test` | Czy same reguły łapią to, co obiecują |
 | `npm run api:types` | Typy na nowo po zmianie opisu API |
-| `npm run test:ci` | Wszystko, czego nie robi `check`, razem z instalacją przeglądarek |
+| `npm run test:ci` | Zgodność typów API, `npm test`, build i `test:browser`, razem z instalacją przeglądarek. Nie zastępuje `check` ani `policy:test` |
 
 ### Nowa funkcja
 

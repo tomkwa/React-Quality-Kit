@@ -1,6 +1,7 @@
 const answerLimitMs = 15_000
 
 export async function fetchInTime(request: Request) {
+  request.signal.throwIfAborted()
   const limit = new AbortController()
   const stop = () => limit.abort()
   const timer = setTimeout(stop, answerLimitMs)

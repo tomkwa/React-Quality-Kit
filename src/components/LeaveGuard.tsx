@@ -1,5 +1,5 @@
 import { Button } from '@/components/ui/button'
-import { Dialog } from '@/components/ui/dialog'
+import { Dialog, DialogDescription } from '@/components/ui/dialog'
 import { useLeaveBlocker } from '@/integrations/useLeaveBlocker'
 
 export function LeaveGuard({ isUnsafe, warning }: { isUnsafe: boolean; warning: string }) {
@@ -21,7 +21,7 @@ export function LeaveGuard({ isUnsafe, warning }: { isUnsafe: boolean; warning: 
         </>
       }
     >
-      <p>{isUnsafe ? warning : 'Zapis właśnie się skończył. Zostań, żeby zobaczyć wynik.'}</p>
+      <DialogDescription>{isUnsafe ? warning : 'Zapis właśnie się skończył. Zostań, żeby zobaczyć wynik.'}</DialogDescription>
     </Dialog>
   )
 }

@@ -61,6 +61,7 @@ test('an old version and a missing document change nothing', () => {
   assert.deepEqual(note('nobody', 'x', '0.0'), [404, { error: 'NOT_FOUND' }])
 })
 
+const url = (path: string) => new URL(path, 'http://mock')
 const schema = { type: 'object', required: ['total', 'version'], additionalProperties: false, properties: { total: { type: 'integer' }, version: { type: 'string' } } }
 const responses = { 200: { content: { 'application/json': { schema } } } }
 const box = { paths: { '/boxes/{id}': { get: { responses } }, '/boxes/{id}/more': { post: { responses } } } }
@@ -71,7 +72,6 @@ test('a refused write leaves no trace, even when its handler already changed som
     state.total += 1
     return 'TOO_MANY'
   })
-  const url = (path: string) => new URL(path, 'http://mock')
   assert.deepEqual(api('POST', url('/boxes/7/more'), {}, '', { 'if-match': '"0.0"', 'idempotency-key': 'k' }), [409, { error: 'TOO_MANY' }])
   assert.deepEqual(api('GET', url('/boxes/7'), undefined), [200, { total: 1, version: '0.0' }])
 })
@@ -95,7 +95,6 @@ test('a list gives each document the version a save of it needs', () => {
     state.total += 1
     return undefined
   })
-  const url = (path: string) => new URL(path, 'http://mock')
   assert.equal(api('POST', url('/boxes/7/more'), {}, '', { 'if-match': '"0.0"', 'idempotency-key': 'k' })[0], 200)
   assert.deepEqual(api('GET', url('/boxes'), undefined), [200, { boxes: [{ total: 2, version: '1.0' }] }])
 })
@@ -103,6 +102,55 @@ test('a list gives each document the version a save of it needs', () => {
 test('a handler that breaks the contract is reported, not shown', () => {
   const api = createApi(box, () => ({}), () => ({ total: 'many' }))
   assert.throws(() => api('GET', new URL('/boxes/7', 'http://mock'), undefined), /breaks the contract/)
+})
+
+const counting = (paths: object) =>
+  createApi({ paths }, () => ({ total: 1 }), (route, { state }) => {
+    if (route.startsWith('GET')) return state
+    state.total += 1
+    return undefined
+  })
+
+test('an address is the same document however it is encoded', () => {
+  const api = counting(box.paths)
+  assert.equal(api('POST', url('/boxes/a/more'), {}, '', { 'if-match': '"0.0"', 'idempotency-key': '1' })[0], 200)
+  assert.deepEqual(api('GET', url('/boxes/%61'), undefined), [200, { total: 2, version: '1.0' }])
+  assert.equal(api('POST', url('/boxes/%61/more'), {}, '', { 'if-match': '"0.0"', 'idempotency-key': '2' })[0], 412)
+})
+
+test('a broken address is a wrong request', () => {
+  assert.deepEqual(counting(box.paths)('GET', url('/boxes/%E0%A4%A'), undefined), [400, { error: 'INVALID_REQUEST' }])
+})
+
+test('a read cannot change anything', () => {
+  const api = createApi(box, () => ({ total: 1 }), (_, { state }) => {
+    state.total += 1
+    return state
+  })
+  api('GET', url('/boxes/a'), undefined)
+  assert.deepEqual(api('GET', url('/boxes/a'), undefined), [200, { total: 2, version: '0.0' }])
+})
+
+test('a dot in an address is a dot', () => {
+  const api = counting({ '/v1.0/boxes/{id}': { get: { responses } } })
+  assert.equal(api('GET', url('/v1.0/boxes/a'), undefined)[0], 200)
+  assert.equal(api('GET', url('/v1x0/boxes/a'), undefined)[0], 404)
+})
+
+test('the same number with another query is another save', () => {
+  const api = counting(box.paths)
+  const headers = { 'if-match': '"0.0"', 'idempotency-key': '1' }
+  assert.equal(api('POST', url('/boxes/a/more?by=1'), {}, '', headers)[0], 200)
+  assert.equal(api('POST', url('/boxes/a/more?by=2'), {}, '', headers)[0], 409)
+})
+
+test('parameters of the whole address count too', () => {
+  const parameters = [{ name: 'X-Shop', in: 'header', required: true, schema: { type: 'string' } }]
+  const api = counting({ '/boxes/{id}': { parameters, get: { responses } } })
+  assert.equal(api('GET', url('/boxes/a'), undefined)[0], 400)
+  assert.equal(api('GET', url('/boxes/a'), undefined, '', { 'x-shop': 'a' })[0], 200)
+  const eased = counting({ '/boxes/{id}': { parameters, get: { responses, parameters: [{ ...parameters[0], required: false }] } } })
+  assert.equal(eased('GET', url('/boxes/a'), undefined)[0], 200)
 })
 
 test('a request broken off half way is not an error of the fake API', async () => {

@@ -41,4 +41,6 @@ function Dialog({
   )
 }
 
-export { Dialog }
+const DialogDescription = DialogPrimitive.Description
+
+export { Dialog, DialogDescription }

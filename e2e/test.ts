@@ -4,7 +4,9 @@ export { expect }
 
 // What a person must find on every screen, whatever has just happened. It runs after every scenario.
 async function checkScreen(page: Page) {
-  const seen = await page.evaluate(() => {
+  const seen = await page.evaluate(async () => {
+    await document.fonts.ready
+    const isSaved = (place: Element) => /(^|[\n\t])(Zapisano|Zamówienie przyjęte)/.test((place as HTMLElement).innerText)
     const dialog = document.querySelector('[role=dialog]')
     const controls = [...(dialog ?? document).querySelectorAll('button, input, select, textarea, a[href]')].filter((element) => element.checkVisibility())
     return {
@@ -15,14 +17,14 @@ async function checkScreen(page: Page) {
         const { width, height } = (element.closest('label') ?? element).getBoundingClientRect()
         return matchMedia('(pointer: coarse)').matches && Math.min(width, height) < 44 ? [`${element.tagName} ${element.textContent} ${width}×${height}`] : []
       }),
-      isSaved: /(^|\n)(Zapisano|Zamówienie przyjęte)/.test(document.body.innerText),
-      alerts: [...document.querySelectorAll('[role=alert]')].map((element) => element.textContent),
+      // One row can be saved while another is refused. Within one row, or outside rows, it is a contradiction.
+      contradictions: [...document.querySelectorAll('[role=alert]')].filter((alert) => isSaved(alert.closest('li, tr, article, [role=row], [role=listitem]') ?? document.body)).map((alert) => alert.textContent),
     }
   })
   const [width, height] = seen.size
   expect(seen.isTooWide, 'nic nie wystaje w bok').toBe(false)
   expect(seen.small, 'cele mają co najmniej 44 px').toEqual([])
-  if (seen.isSaved) expect(seen.alerts, '„zapisane” nigdy razem z ostrzeżeniem').toEqual([])
+  expect(seen.contradictions, '„zapisane” nigdy razem z ostrzeżeniem').toEqual([])
   if (seen.dialog) {
     const { top, left, right, bottom } = seen.dialog
     expect(top >= 0 && left >= 0 && right <= width && bottom <= height + 1, 'okno mieści się na ekranie').toBe(true)

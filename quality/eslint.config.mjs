@@ -165,8 +165,7 @@ const local = {
       },
     })),
     'one-client': rule((ctx) => {
-      const path = projectPath(ctx)
-      const isQuery = path.startsWith('src/queries/')
+      const isQuery = projectPath(ctx).startsWith('src/queries/')
       const names = new Set(['api'])
       const isApi = (n) => (n?.type === 'Identifier' ? names.has(n.name) : prop(n) === 'api')
       const reach = (n) => report(ctx, n, 'Send requests from src/queries/ only. Call api.POST(...) directly, under its own name.')
@@ -176,8 +175,6 @@ const local = {
       const isRequest = (name) => typeof name !== 'string' || /^(?:GET|POST|PUT|PATCH|DELETE|request)$/u.test(name)
       const source = (n) => {
         const from = n.source?.value
-        if (from === 'openapi-fetch' && path !== apiClient)
-          report(ctx, n, 'Use api from src/queries/api.ts. It throws on every refusal, another client would let you ignore it.')
         if (/^(?:\.\.?|@\/queries)\/(?:.*\/)?api(?:\.ts)?$/u.test(from)) client(n)
       }
       const client = (n) => {

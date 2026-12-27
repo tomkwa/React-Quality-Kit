@@ -1,11 +1,16 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { problemOfPrice, parseCents } from './money.ts'
+import { parseCents, problemOfPrice, textOfCents } from './money.ts'
 
 test('reads what people type as a price', () => {
   assert.equal(parseCents('45,5'), 4550)
   assert.equal(parseCents('1 200.05'), 120005)
   assert.equal(parseCents('21474836,47'), 2147483647)
+})
+
+test('a price written back reads as the same price', () => {
+  assert.equal(textOfCents(10_050), '100,50')
+  for (const cents of [1, 4_550, 2_147_483_647]) assert.equal(parseCents(textOfCents(cents)), cents)
 })
 
 test('refuses what is not a payable price', () => {

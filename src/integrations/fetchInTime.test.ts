@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { subscribe } from 'node:diagnostics_channel'
+import { subscribe, unsubscribe } from 'node:diagnostics_channel'
 import { once } from 'node:events'
 import { createServer, type ServerResponse } from 'node:http'
 import { test, type TestContext } from 'node:test'
@@ -31,13 +31,21 @@ test('an answer in time leaves no timer and no listener behind', async (t) => {
 test('an answer that stops half way is given up after 15 seconds', { timeout: 5_000 }, async (t) => {
   const url = await serve(t, (response) => response.write('{"a":'))
   const begun = new Promise<void>((resolve) => {
-    subscribe('undici:request:headers', () => setImmediate(resolve))
+    const report = () => setImmediate(resolve)
+    subscribe('undici:request:headers', report)
+    t.after(() => unsubscribe('undici:request:headers', report))
   })
   t.mock.timers.enable({ apis: ['setTimeout'] })
   const outcome = assert.rejects(fetchInTime(new Request(url)), { name: 'AbortError' })
   await begun
   t.mock.timers.tick(15_000)
   await outcome
+})
+
+test('a request dropped before it starts is never sent', async (t) => {
+  const sent = t.mock.method(globalThis, 'fetch', () => Promise.resolve(new Response('{}')))
+  await assert.rejects(fetchInTime(new Request('http://mock/', { signal: AbortSignal.abort() })), { name: 'AbortError' })
+  assert.equal(sent.mock.callCount(), 0)
 })
 
 test('a request nobody waits for any more is dropped', { timeout: 5_000 }, async (t) => {

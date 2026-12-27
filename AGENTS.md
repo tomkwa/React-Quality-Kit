@@ -5,9 +5,9 @@ Applies to this application's React and TypeScript source under `src/`. Follow t
 ## API and fake API
 
 - `contract/openapi.json` is the only description of the API. After changing it run `npm run api:types`. Never edit `src/queries/api.gen.ts` or `src/routeTree.gen.ts` by hand.
-- `npm run dev` uses the fake API in `mock/handlers.ts`. `mock/api.ts` keeps the agreement by itself: it checks every request and answer against the contract, numbers saves, compares versions and undoes a refused save. A handler is a `case` named like the contract, such as `'PATCH /orders/{orderId}'`. It gets `params`, `query`, `body` and `state`. A read returns the data without `version`, or `undefined` when there is no such record, a list adds `versionOf('/orders/7')` to each document in it. A write changes `state` and returns nothing, or returns the code of the rule that refused it, such as `'TOO_MANY'`. Keep fake data in `createState`: every browser test starts with its own copy. `API_URL=http://127.0.0.1:3000 npm run dev` uses a real one.
+- `npm run dev` uses the fake API in `mock/handlers.ts`. `mock/api.ts` keeps the agreement by itself: it checks every request and answer against the contract, numbers saves, compares versions and undoes a refused save. A handler is a `case` named like the contract, such as `'PUT /orders/{orderId}/note'`. It gets `params`, `query`, `body` and `state`. A read returns the data without `version`, or `undefined` when there is no such record, a list adds `versionOf('/orders/7')` to each document in it. A write changes `state` and returns nothing, or returns the code of the rule that refused it, such as `'TOO_MANY'`. Keep fake data in `createState`: every browser test starts with its own copy. `API_URL=http://127.0.0.1:3000 npm run dev` uses a real one.
 - Without a connection every request fails at once and the screen says so. `networkMode: 'always'` and `retry: false` in `src/main.tsx` do that. The TanStack defaults wait and repeat in silence.
-- `answer(api.GET(...))` gives the data. Every answer that is not a success throws `ApiError`, so there is no `error` to check. `isRefusal(error)` is true below 500: nothing was saved. Any other error, also 500 or a lost connection, means that nobody knows.
+- `answer(api.GET(...))` gives the data. Every answer that is not a success throws `ApiError`, so there is no `error` to check. `isRefusal(error)` is true below 500: the server has decided. Nothing was saved, except at 410: this save was done, but its record has been removed since. Any other error, also 500 or a lost connection, means that nobody knows.
 - The part of the address after `?` is read as plain text, so `?order=1001` gives `'1001'`. Read it in `validateSearch` with a default for nonsense.
 - A mockup is a throwaway draft with invented data in `tmp/`. It is connected to nothing, its code is never copied, and it is deleted once the feature is built.
 
@@ -39,7 +39,7 @@ When the screen works, you are half way. Now be the person who wants to prove th
 
 ## Rules the checks hold you to
 
-- Routes compose features. Requests go out only from `src/queries/`, through `api`. The direction is `src/routes` → `src/features` → `src/components` → `src/queries` → `src/domain`, never back and never in a circle. `src/domain` knows no React, network or browser.
+- Routes compose features. Requests go out only from `src/queries/`, through `api`. Each folder imports only from the ones after it, never back and never in a circle: `src/routes`, `src/features`, `src/components`, `src/queries`, `src/integrations`, `src/domain`. `src/domain` knows no React, network or browser.
 - Raw `useEffect`, `useLayoutEffect` and `useInsertionEffect` live only in `src/integrations/`, one hook for one outside source, with its cleanup. An event handler saves, an effect never does.
 - No comments in `src/`. Say it in names, types and tests.
 - Strict TypeScript: no `any`, no narrowing `as`, no `!`, no ignored promise. Parse outside values from `unknown`.

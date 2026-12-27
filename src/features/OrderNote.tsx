@@ -15,33 +15,40 @@ export function OrderNote({ orderId }: { orderId: string }) {
   const order = useOrder(orderId)
   const save = useOrderNote(orderId)
   const [typed, setTyped] = useState<Draft | null>(null)
-  const draft = unsavedIn(typed, order.data?.note)
+  const draft = unsavedIn(typed ?? save.unsaved, order.data?.note)
   const isUnsure = save.isSaving || save.isUnknown
+  const isRemoved = save.refusal?.status === 410
   return (
     <main className="mx-auto grid max-w-3xl gap-6 p-6">
       <h1 className="text-xl font-semibold">Zamówienie</h1>
-      {order.isError && (
-        <LoadProblem text={order.data ? 'Nie udało się odświeżyć danych. Widzisz poprzednie.' : 'Nie udało się wczytać zamówienia.'} query={order} />
-      )}
-      {order.isPending && <Notice tone="wait">Wczytuję…</Notice>}
-      {order.data === null && <Missing typed={draft?.text} />}
+      <Reading order={order} />
+      {order.data === null && <Missing isSaved={isRemoved} typed={draft?.text} />}
       {order.data && <NoteForm order={order.data} isFresh={!order.isError} save={save} draft={draft} setDraft={setTyped} />}
-      <LeaveGuard
-        isUnsafe={draft !== null}
-        warning={isUnsure ? 'Nie wiemy jeszcze, czy notatka się zapisze. Po powrocie sprawdź, co jest zapisane.' : 'Notatka nie jest zapisana. Jeśli wyjdziesz, Twój tekst przepadnie.'}
-      />
+      <LeaveGuard isUnsafe={draft !== null && !isRemoved} warning={warnings[isUnsure ? 'unsure' : 'open']} />
     </main>
   )
 }
 
-function Missing({ typed }: { typed: string | undefined }) {
+const warnings = {
+  unsure: 'Nie wiemy jeszcze, czy notatka się zapisze. Po powrocie sprawdź, co jest zapisane.',
+  open: 'Notatka nie jest zapisana. Po wyjściu Twój tekst może przepaść.',
+}
+
+function Reading({ order }: { order: ReturnType<typeof useOrder> }) {
+  if (order.isPending) return <Notice tone="wait">Wczytuję…</Notice>
+  return order.isError && <LoadProblem text={order.data ? 'Nie udało się odświeżyć danych. Widzisz poprzednie.' : 'Nie udało się wczytać zamówienia.'} query={order} />
+}
+
+const removed = 'Notatka się zapisała, ale ktoś usunął potem to zamówienie.'
+
+function Missing({ isSaved, typed }: { isSaved: boolean; typed: string | undefined }) {
   const id = useId()
   return (
     <>
-      <Notice tone="error">Nie ma takiego zamówienia. Ktoś mógł je usunąć albo adres jest niepełny.</Notice>
+      <Notice tone="error">{isSaved ? removed : 'Nie ma takiego zamówienia. Ktoś mógł je usunąć albo adres jest niepełny.'}</Notice>
       {typed && (
         <div className="grid gap-2">
-          <Label htmlFor={id}>Twoja niezapisana notatka, możesz ją skopiować</Label>
+          <Label htmlFor={id}>{isSaved ? 'Treść notatki, możesz ją skopiować' : 'Twoja niezapisana notatka, możesz ją skopiować'}</Label>
           <Textarea id={id} readOnly value={typed} />
         </div>
       )}
@@ -73,7 +80,7 @@ function useNoteForm({ order, save, draft, setDraft }: FormProps) {
       event.preventDefault()
       const finish = () => setDraft(null)
       if (save.isUnknown) save.repeat(finish)
-      else if (isReady) save.save({ note: text, version: order.version }, finish)
+      else if (draft && isReady) save.save({ ...draft, version: order.version }, finish)
     },
   }
 }
@@ -122,7 +129,7 @@ const reasons: Record<number, string> = {
 
 function problemOfSave({ refusal }: Save, isReplaced: boolean) {
   if (!refusal || (isReplaced && refusal.status === 412)) return null
-  if (refusal.status === 410) return 'Notatka się zapisała, ale ktoś usunął potem to zamówienie.'
+  if (refusal.status === 410) return removed
   return `Nie zapisano. ${reasons[refusal.status] ?? 'Serwer odmówił. Spróbuj ponownie.'}`
 }
 
@@ -134,7 +141,7 @@ function NoteState({ order, isFresh, save, draft }: FormProps) {
   if (problem) return <Notice tone="error">{problem}</Notice>
   if (isReplaced) return <Notice tone="warn">Ktoś zmienił notatkę na: „{order.note}”. Twoja nie jest zapisana. Zastąp tamtą albo odrzuć swoją.</Notice>
   if (draft) return <p className="text-muted-foreground">Masz niezapisane zmiany.</p>
-  return save.saved && save.sent && isFresh && <Saved isMine={save.sent.note === order.note} />
+  return save.saved && save.sent && isFresh && <Saved isMine={save.sent.text === order.note} />
 }
 
 const Saved = ({ isMine }: { isMine: boolean }) => (

@@ -16,6 +16,20 @@ async function open(page: Page) {
   return orderId
 }
 
+async function openFromCheckout(page: Page) {
+  await page.goto('/')
+  await page.getByLabel('Cena (zł)').fill('100')
+  await page.getByRole('button', { name: 'Zamów' }).click()
+  await page.getByRole('link', { name: 'Zobacz zamówienie' }).click()
+  await expect(note(page)).toHaveValue('')
+}
+
+async function leaveAndReturn(page: Page) {
+  await page.goBack()
+  await page.getByRole('dialog').getByRole('button', { name: 'Wyjdź' }).click()
+  await page.getByRole('link', { name: 'Zobacz zamówienie' }).click()
+}
+
 test('NOTE-01 notatka zapisuje się, a dalsze pisanie zabiera „Zapisano”', async ({ page }) => {
   const orderId = await open(page)
   await expect(save(page)).toBeDisabled()
@@ -164,13 +178,10 @@ test('NOTE-11 spóźniony odczyt sprzed zapisu nie cofa tego, co zapisano', asyn
 })
 
 test('NOTE-12 serwer leży: człowiek może wyjść, a przed utratą tekstu ekran pyta', async ({ page }) => {
-  await page.goto('/')
-  await page.getByLabel('Cena (zł)').fill('100')
-  await page.getByRole('button', { name: 'Zamów' }).click()
-  await page.getByRole('link', { name: 'Zobacz zamówienie' }).click()
+  await openFromCheckout(page)
   await note(page).fill('Zadzwonić')
   await page.goBack()
-  await expect(page.getByRole('dialog')).toBeVisible()
+  await expect(page.getByRole('dialog')).toHaveAccessibleDescription('Notatka nie jest zapisana. Po wyjściu Twój tekst może przepaść.')
   await page.mouse.click(5, 5)
   await page.waitForTimeout(300)
   await page.getByRole('dialog').getByRole('button', { name: 'Zostań' }).click()
@@ -181,7 +192,7 @@ test('NOTE-12 serwer leży: człowiek może wyjść, a przed utratą tekstu ekra
   await page.goBack()
   await expect(page.getByRole('dialog')).toContainText('Nie wiemy jeszcze, czy notatka się zapisze.')
   await page.getByRole('dialog').getByRole('button', { name: 'Wyjdź' }).click()
-  await expect(page.getByRole('heading')).toHaveText('To zamówienie już jest')
+  await expect(page.getByRole('heading')).toHaveText('Zamówienie przyjęte')
 })
 
 test('NOTE-13 odmowę widać także wtedy, gdy ktoś wcześniej zmienił notatkę', async ({ page }) => {
@@ -195,10 +206,7 @@ test('NOTE-13 odmowę widać także wtedy, gdy ktoś wcześniej zmienił notatk�
 })
 
 test('NOTE-14 powrót w trakcie zapisu: ekran mówi, że zapisuje, i nie przyjmuje drugiego tekstu', async ({ page }) => {
-  await page.goto('/')
-  await page.getByLabel('Cena (zł)').fill('100')
-  await page.getByRole('button', { name: 'Zamów' }).click()
-  await page.getByRole('link', { name: 'Zobacz zamówienie' }).click()
+  await openFromCheckout(page)
   const slow = gate()
   await onSave(page, async (route) => {
     await slow.opened
@@ -209,7 +217,7 @@ test('NOTE-14 powrót w trakcie zapisu: ekran mówi, że zapisuje, i nie przyjmu
   await page.goBack()
   await expect(page.getByRole('dialog')).toContainText('Nie wiemy jeszcze, czy notatka się zapisze.')
   await page.getByRole('dialog').getByRole('button', { name: 'Wyjdź' }).click()
-  await expect(page.getByRole('heading')).toHaveText('To zamówienie już jest')
+  await expect(page.getByRole('heading')).toHaveText('Zamówienie przyjęte')
   await page.getByRole('link', { name: 'Zobacz zamówienie' }).click()
   await expect(page.getByText('Zapisuję notatkę…')).toBeVisible()
   await expect(note(page)).not.toBeEditable()
@@ -258,4 +266,59 @@ test('NOTE-18 zły adres mówi po ludzku, co się stało', async ({ page }) => {
   await expect(page.getByRole('heading')).toHaveText('Nie ma takiej strony')
   await page.getByRole('link', { name: 'Przejdź na początek' }).click()
   await expect(page.getByLabel('Cena (zł)')).toBeVisible()
+})
+
+test('NOTE-19 zapis doszedł, a zamówienia już nie ma: ekran nie nazywa notatki niezapisaną i nie pyta przy wyjściu', async ({ page }) => {
+  await openFromCheckout(page)
+  await onSave(page, (route, turn) => (turn === 1 ? loseAnswer(route) : refuse(410, 'GONE')(route)))
+  await note(page).fill('Ważna')
+  await save(page).click()
+  await expect(finish(page)).toBeVisible()
+  await page.route('**/api/orders/*', refuse(404, 'NOT_FOUND'))
+  await finish(page).click()
+  await expect(alert(page)).toContainText('Notatka się zapisała, ale ktoś usunął potem to zamówienie.')
+  await expect(page.getByLabel('Treść notatki')).toHaveValue('Ważna')
+  await expect(page.getByText('niezapisana')).toHaveCount(0)
+  await page.goBack()
+  await expect(page).toHaveURL(/checkout/)
+})
+
+test('NOTE-20 odmowa po wyjściu: po powrocie widać ją i tekst, aż człowiek zdecyduje', async ({ page }) => {
+  await openFromCheckout(page)
+  const slow = gate()
+  await onSave(page, async (route) => {
+    await slow.opened
+    await refuse(403, 'FORBIDDEN')(route)
+  })
+  await note(page).fill('Pierwsza')
+  await save(page).click()
+  await leaveAndReturn(page)
+  await expect(page.getByText('Zapisuję notatkę…')).toBeVisible()
+  await expect(note(page)).toHaveValue('Pierwsza')
+  slow.open()
+  await expect(alert(page)).toContainText('Nie zapisano. Nie masz prawa')
+  await expect(note(page)).toHaveValue('Pierwsza')
+  await page.getByRole('button', { name: 'Odrzuć moje zmiany' }).click()
+  await expect(note(page)).toHaveValue('')
+  await expect(alert(page)).toHaveCount(0)
+})
+
+test('NOTE-21 wyjście, gdy nie wiadomo: po powrocie ekran nadal to mówi i kończy ten sam zapis', async ({ page }) => {
+  await openFromCheckout(page)
+  const sent = await onSave(page, (route, turn) => (turn === 1 ? loseAnswer(route) : pass(route)))
+  await note(page).fill('Pierwsza')
+  await save(page).click()
+  await expect(finish(page)).toBeVisible()
+  await leaveAndReturn(page)
+  await expect(alert(page)).toContainText('Nie wiemy, czy notatka się zapisała.')
+  await expect(note(page)).toHaveValue('Pierwsza')
+  await finish(page).click()
+  await expect(saved(page)).toBeVisible()
+  expect(sent[1]).toEqual(sent[0])
+  await note(page).fill('Druga')
+  await save(page).click()
+  await expect(saved(page)).toBeVisible()
+  expect(sent).toHaveLength(3)
+  expect(sent[2]).toMatchObject({ version: '"2.0"', body: { note: 'Druga' } })
+  expect(sent[2]?.['id']).not.toBe(sent[0]?.['id'])
 })

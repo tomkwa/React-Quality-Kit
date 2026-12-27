@@ -7,6 +7,13 @@ export type Request<State> = { params: Record<string, string>; query: URLSearchP
 
 const pointer = (keys: string[]) => keys.map((key) => '/' + encodeURIComponent(key.replaceAll('~', '~0').replaceAll('/', '~1'))).join('')
 const json = ['content', 'application/json', 'schema']
+const isReadable = (pathname: string) => {
+  try {
+    return Boolean(decodeURIComponent(pathname))
+  } catch {
+    return false
+  }
+}
 
 // Keeps the agreement with the real API. Like there, the first number of a version counts the saves that changed the document. A handler only says what a read shows and what a write changes:
 // a write returns nothing when it is done, or the code of the rule that refused it. A list adds versionOf('/orders/7') to each document in it.
@@ -24,7 +31,8 @@ export function createApi<State>(contract: any, createState: () => State, answer
 
   function find(method: string, pathname: string) {
     for (const [path, operations] of Object.entries<any>(contract.paths)) {
-      const match = new RegExp(`^${path.replaceAll(/\{(\w+)\}/g, '(?<$1>[^/]+)')}$`).exec(pathname)
+      const pattern = path.split(/\{(\w+)\}/).map((part, index) => (index % 2 ? `(?<${part}>[^/]+)` : part.replaceAll(/[.*+?^${}()|[\]\\]/g, '\\$&')))
+      const match = new RegExp(`^${pattern.join('')}$`).exec(pathname)
       const operation = match && operations[method.toLowerCase()]
       if (operation) return { path, operation, keys: ['paths', path, method.toLowerCase()], params: Object.fromEntries(Object.entries(match.groups ?? {}).map(([name, value]) => [name, decodeURIComponent(value)])) }
     }
@@ -32,11 +40,20 @@ export function createApi<State>(contract: any, createState: () => State, answer
   }
   type Found = NonNullable<ReturnType<typeof find>>
 
-  function isValid({ operation, keys, params }: Found, query: URLSearchParams, headers: Record<string, unknown>, body: unknown) {
+  const at = (place: string[]) => place.reduce((node: any, key) => node[key], contract)
+
+  // What the whole address asks for also counts. An operation can ask for the same thing in its own way.
+  function parametersOf({ path, operation, keys }: Found) {
+    const listed = (owner: string[], list: object[] = []) => list.map((_, index) => [...owner, 'parameters', String(index)])
+    const places = [...listed(['paths', path], contract.paths[path].parameters), ...listed(keys, operation.parameters)].map((place) => at(place).$ref?.slice(2).split('/') ?? place)
+    return [...new Map<string, string[]>(places.map((place) => [`${at(place).in} ${at(place).name.toLowerCase()}`, place])).values()]
+  }
+
+  function isValid(found: Found, query: URLSearchParams, headers: Record<string, unknown>, body: unknown) {
+    const { operation, keys, params } = found
     const sources: Record<string, (name: string) => unknown> = { path: (name) => params[name], query: (name) => query.get(name) ?? undefined, header: (name) => headers[name.toLowerCase()] }
-    const good = (operation.parameters ?? []).every((parameter: any, index: number) => {
-      const place = parameter.$ref ? parameter.$ref.slice(2).split('/') : [...keys, 'parameters', String(index)]
-      const { name, in: source, required } = place.reduce((node: any, key: string) => node[key], contract)
+    const good = parametersOf(found).every((place) => {
+      const { name, in: source, required } = at(place)
       const value = sources[source]?.(name)
       return value === undefined ? !required : fits([...place, 'schema'], value)
     })
@@ -44,9 +61,10 @@ export function createApi<State>(contract: any, createState: () => State, answer
   }
 
   // An address belongs to the document it starts with: /orders/7/note to /orders/7. A new order gets the address it will be read from.
-  function documentOf(path: string, pathname: string, body: any) {
-    const end = path.split('/').findIndex((part) => part.startsWith('{'))
-    if (end > 0) return pathname.split('/').slice(0, end + 1).join('/')
+  function documentOf({ path, params }: Found, body: any) {
+    const parts = path.split('/')
+    const end = parts.findIndex((part) => part.startsWith('{'))
+    if (end > 0) return [...parts.slice(0, end), encodeURIComponent(params[parts[end]!.slice(1, -1)]!)].join('/')
     const id = Object.keys(contract.paths).find((other) => other.startsWith(`${path}/{`) && !other.includes('/', path.length + 1))?.slice(path.length + 2, -1)
     if (!id) throw new Error(`The contract has no address to read what ${path} creates`)
     return `${path}/${encodeURIComponent(body[id])}`
@@ -61,6 +79,7 @@ export function createApi<State>(contract: any, createState: () => State, answer
 
   return function respond(method: string, url: URL, body: unknown, name = '', headers: Record<string, unknown> = {}): Answer {
     const { pathname, searchParams: query } = url
+    if (!isReadable(pathname)) return [400, { error: 'INVALID_REQUEST' }]
     const session = sessionOf(name)
     const found = find(method, pathname)
     if (!found) return [404, { error: 'NOT_FOUND' }]
@@ -70,8 +89,8 @@ export function createApi<State>(contract: any, createState: () => State, answer
     const run = (state: State) => answer(`${method} ${path}`, { params, query, body, state, versionOf })
 
     if (method === 'GET' || operation['x-writes-nothing']) {
-      const data = run(session.state)
-      return data && typeof data === 'object' ? checked(found, data, versionOf(path.includes('{') ? documentOf(path, pathname, body) : '')) : [404, { error: 'NOT_FOUND' }]
+      const data = run(structuredClone(session.state))
+      return data && typeof data === 'object' ? checked(found, data, versionOf(path.includes('{') ? documentOf(found, body) : '')) : [404, { error: 'NOT_FOUND' }]
     }
 
     const read = (document: string) => respond('GET', new URL(document, url), undefined, name)
@@ -80,10 +99,10 @@ export function createApi<State>(contract: any, createState: () => State, answer
       return now[0] === 404 ? [410, { error: 'GONE' }] : now
     }
     const id = String(headers['idempotency-key'])
-    const content = JSON.stringify([method, pathname, headers['if-match'], body])
+    const content = JSON.stringify([method, pathname, url.search, headers['if-match'], body])
     const earlier = session.saves.get(id)
     if (earlier) return earlier.content === content ? readSaved(earlier.document) : [409, { error: 'SAVE_ID_REUSED' }]
-    const document = documentOf(path, pathname, body)
+    const document = documentOf(found, body)
     if (path.includes('{')) {
       const seen = read(document)
       if (seen[0] !== 200) return seen

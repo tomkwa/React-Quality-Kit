@@ -347,7 +347,6 @@ const cases = [
   ['POST given away by queries', oneClient, "import {api} from './api'; export const send=api.POST", 'queries/given.ts'],
   ['beacon', oneClient, "export const send=()=>navigator.sendBeacon('/api/orders')"],
   ['beacon in an adapter', oneClient, "export const send=()=>{const {sendBeacon}=navigator; return sendBeacon}", 'integrations/beacon.ts'],
-  ['second API client', oneClient, "import createClient from 'openapi-fetch'; export const other=createClient", 'queries/other.ts'],
   ['direct fetch', adapters, "export const load=()=>fetch('/api/orders')", 'queries/fetch.ts'],
   ['fetch in another adapter', adapters, "export const load=()=>fetch('/api/orders')", 'integrations/direct.ts'],
   ['XMLHttpRequest', adapters, 'export const request=()=>new XMLHttpRequest()'],
@@ -472,11 +471,17 @@ try {
   verify('valid import inside the app', !/no-fake-api-in-the-app: src\/(?!components\/fake)/.test(of), of)
   rmSync('src/components/fake.ts')
   write('src/integrations/fetchInTime.ts', 'export const fetchInTime = 1')
-  write('src/queries/api.ts', "import '../integrations/fetchInTime'")
+  write('src/queries/api.ts', "import 'openapi-fetch'; import '../integrations/fetchInTime'")
   write('src/components/network.ts', "import '../integrations/fetchInTime'")
+  const clients = { static: "import 'openapi-fetch'", dynamic: "export const load=()=>import('openapi-fetch')", required: "require('openapi-fetch')" }
+  for (const [name, code] of Object.entries(clients)) write(`src/queries/${name}.js`, code)
   const [, network] = run('dependency-cruiser', 'depcruise', ['--config', 'quality/dependency-cruiser.cjs', 'src'])
   verify('network taken past the API client', network.includes('network-only-through-api: src/components/network.ts'), network)
   verify('valid network under the API client', !network.includes('network-only-through-api: src/queries/api.ts'), network)
+  for (const name of Object.keys(clients)) {
+    verify(`second API client, ${name}`, network.includes(`network-only-through-api: src/queries/${name}.js`), network)
+    rmSync(`src/queries/${name}.js`)
+  }
   rmSync('src/components/network.ts')
   rmSync('src/queries/api.ts')
   rmSync('src/integrations/fetchInTime.ts')
@@ -495,6 +500,7 @@ try {
     ['save with an optional number', '/orders', { post: { parameters: [{ name: 'Idempotency-Key', in: 'header' }] } }, 'Idempotency-Key'],
     ['number in the address', '/orders', { post: { parameters: [{ name: 'Idempotency-Key', in: 'query', required: true }] } }, 'Idempotency-Key'],
     ['change without a version', '/orders/{id}/note', { put: { parameters: [number] } }, 'If-Match'],
+    ['number the operation makes optional', '/orders', { parameters: [number], post: { parameters: [{ name: 'idempotency-key', in: 'header', required: false }] } }, 'Idempotency-Key'],
     ['delete without headers', '/orders/{id}', { delete: {} }, 'DELETE /orders/{id}'],
     ['exception without a reason', '/quote', { post: { 'x-writes-nothing': ' ' } }, 'has to say why'],
     ['exception that only says yes', '/quote', { post: { 'x-writes-nothing': true } }, 'has to say why'],

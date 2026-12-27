@@ -28,6 +28,10 @@ test('a text that is already saved is not unsaved, whoever saved it', () => {
   assert.equal(unsavedIn(draft, undefined), draft)
 })
 
+test('a character the API never takes has its own reason', () => {
+  for (const text of ['a\0b', 'a\uD83D', '\uDE00b']) assert.equal(problemOfNote(text), 'Notatka ma ukryty znak, którego nie da się zapisać. Wpisz ją od nowa.')
+})
+
 test('the limit counts characters as people see them', () => {
   assert.equal(problemOfNote('😀'.repeat(500)), null)
   assert.equal(problemOfNote('ą'.repeat(502)), 'Skróć notatkę o 2 zn.')

@@ -1,4 +1,5 @@
 import { queryOptions, skipToken, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
+import type { Draft } from '@/domain/note'
 import { answer, api, ApiError } from './api'
 import type { components, paths } from './api.gen'
 import { useSave } from './useSave'
@@ -51,11 +52,11 @@ export const useNewOrder = (orderId: string) =>
   )
 
 export const useOrderNote = (orderId: string) =>
-  useOrderSave(orderId, 'note', ({ note, version }: { note: string; version: string }, id) =>
+  useOrderSave(orderId, 'note', ({ text, version }: Draft & { version: string }, id) =>
     answer(
       api.PUT('/orders/{orderId}/note', {
         params: { path: { orderId }, header: { 'Idempotency-Key': id, 'If-Match': `"${version}"` } },
-        body: { note },
+        body: { note: text },
       }),
     ),
   )

@@ -8,7 +8,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { invoiceText } from '@/domain/invoice'
-import { money, parseCents, problemOfPrice } from '@/domain/money'
+import { money, parseCents, problemOfPrice, textOfCents } from '@/domain/money'
 import { useNewOrder, useOrder, useQuote, type Order } from '@/queries/orders'
 
 type Save = ReturnType<typeof useNewOrder>
@@ -36,7 +36,7 @@ export function Checkout({ orderId }: { orderId: string }) {
       {stage === 'gone' && <Result {...outcomes.gone} />}
       {stage === 'existing' && order.data && <Existing order={order.data} save={save} />}
       {isOpen && <OrderForm save={save} form={form} />}
-      <LeaveGuard isUnsafe={isOpen && form.price !== ''} warning={warnings[stage === 'unsure' ? 'unsure' : 'open']} />
+      <LeaveGuard isUnsafe={isOpen && form.isTouched} warning={warnings[stage === 'unsure' ? 'unsure' : 'open']} />
     </main>
   )
 }
@@ -48,7 +48,7 @@ function Reading({ order }: { order: ReturnType<typeof useOrder> }) {
 
 const warnings = {
   unsure: 'Nie wiemy jeszcze, czy zamówienie doszło. Pod tym adresem sprawdzisz to później.',
-  open: 'Zamówienie nie jest złożone. Jeśli wyjdziesz, trzeba będzie wpisać je od nowa.',
+  open: 'Zamówienie nie jest złożone. Po wyjściu cena i rabat mogą przepaść.',
 }
 
 const outcomes = {
@@ -93,8 +93,8 @@ function Result({ title, text, isBad, children }: { title: string; text: string;
 }
 
 function useOrderForm(save: Save, isOpen: boolean) {
-  const [price, setPrice] = useState('')
-  const [discount, setDiscount] = useState('0')
+  const [price, setPrice] = useState(() => (save.unsaved ? textOfCents(save.unsaved.amountCents) : ''))
+  const [discount, setDiscount] = useState(() => String(save.unsaved?.discountPct ?? 0))
   const amountCents = parseCents(price)
   const discountPct = Number(discount)
   const quote = useQuote({ amountCents, discountPct }, isOpen)
@@ -104,6 +104,7 @@ function useOrderForm(save: Save, isOpen: boolean) {
     discount,
     quote,
     isLocked: !isOpen,
+    isTouched: price !== '' || discountPct !== 0,
     problem: problemOfPrice(price),
     canSubmit: isReady || save.isUnknown,
     change: (set: (value: string) => void) => (event: { target: { value: string } }) => {
