@@ -149,8 +149,16 @@ test('parameters of the whole address count too', () => {
   const api = counting({ '/boxes/{id}': { parameters, get: { responses } } })
   assert.equal(api('GET', url('/boxes/a'), undefined)[0], 400)
   assert.equal(api('GET', url('/boxes/a'), undefined, '', { 'x-shop': 'a' })[0], 200)
-  const eased = counting({ '/boxes/{id}': { parameters, get: { responses, parameters: [{ ...parameters[0], required: false }] } } })
+  const eased = counting({ '/boxes/{id}': { parameters, get: { responses, parameters: [{ ...parameters[0], name: 'x-shop', required: false }] } } })
   assert.equal(eased('GET', url('/boxes/a'), undefined)[0], 200)
+})
+
+test('a small and a capital letter are two parameters, except in headers', () => {
+  const parameters = ['q', 'Q'].map((name) => ({ name, in: 'query', required: true, schema: { type: 'string' } }))
+  const api = counting({ '/boxes/{id}': { get: { responses, parameters } } })
+  assert.equal(api('GET', url('/boxes/a?q=1&Q=2'), undefined)[0], 200)
+  assert.equal(api('GET', url('/boxes/a?q=1'), undefined)[0], 400)
+  assert.equal(api('GET', url('/boxes/a?Q=2'), undefined)[0], 400)
 })
 
 test('a request broken off half way is not an error of the fake API', async () => {

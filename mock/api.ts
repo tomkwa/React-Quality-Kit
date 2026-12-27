@@ -46,7 +46,8 @@ export function createApi<State>(contract: any, createState: () => State, answer
   function parametersOf({ path, operation, keys }: Found) {
     const listed = (owner: string[], list: object[] = []) => list.map((_, index) => [...owner, 'parameters', String(index)])
     const places = [...listed(['paths', path], contract.paths[path].parameters), ...listed(keys, operation.parameters)].map((place) => at(place).$ref?.slice(2).split('/') ?? place)
-    return [...new Map<string, string[]>(places.map((place) => [`${at(place).in} ${at(place).name.toLowerCase()}`, place])).values()]
+    const nameOf = ({ in: source, name }: { in: string; name: string }) => `${source} ${source === 'header' ? name.toLowerCase() : name}`
+    return [...new Map<string, string[]>(places.map((place) => [nameOf(at(place)), place])).values()]
   }
 
   function isValid(found: Found, query: URLSearchParams, headers: Record<string, unknown>, body: unknown) {
