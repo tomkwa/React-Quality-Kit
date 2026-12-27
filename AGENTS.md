@@ -21,7 +21,7 @@ A write requires the header `Idempotency-Key`: the number of one decision, the s
 
 When the screen works, you are half way. Now be the person who wants to prove that it lies, loses text or saves twice. Go through the list in a running browser, with delayed, lost and refused answers (`page.route`). Correct the cause, not the symptom, and go through the list again after the last correction. Leave out only what the screen cannot meet, and report one line for each point: what you did, what you saw.
 
-1. An answer of the save gets lost after the server has saved. Repeat it. How many saves, under how many numbers? What did the screen claim? Then the server stays down: can the person close the dialog, leave, save another record, and after coming back give up this attempt and correct the text?
+1. An answer of the save gets lost after the server has saved. Repeat it. How many saves, under how many numbers? What did the screen claim? Then every save keeps failing: can the person close the dialog, leave, save another record, and after coming back give up this attempt and correct the text?
 2. Two clicks on every button that saves or opens a dialog, before the screen can change. Enter in a field.
 3. A refusal, then a correction, then a save. Is there ever "saved" next to an error? Does "saved" stay when the next change begins, or come back with the next visit? Someone else changes the record after the refusal: does the person see that before they replace it?
 4. Someone else saves the same record while you type: the same field, another field, another row of a list in the form, and a change that makes your value impossible.
