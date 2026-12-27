@@ -344,3 +344,23 @@ test('ORD-24 wygasłe logowanie przy sprawdzaniu nic nie mówi o pierwszej prób
   await giveUp(page).click()
   await expect(placed(page)).toHaveText(invoice('100,00'))
 })
+
+test('ORD-25 porzucona próba, a pod tym numerem jest zamówienie z inną ceną: ekran nie mówi, że to nowe przyjęto', async ({ page }) => {
+  await page.goto('/')
+  await onSave(page, refuse(503, 'DOWN'))
+  await price(page).fill('100')
+  await order(page).click()
+  await expect(giveUp(page)).toBeVisible()
+  await newOrder(page.request, idOf(page), 5_000)
+  await giveUp(page).click()
+  await expect(page.getByRole('heading')).toHaveText('To zamówienie już jest')
+  await expect(page.getByRole('status')).toContainText(invoice('50,00'))
+})
+
+test('ORD-26 za dużo prób naraz: ekran każe odczekać', async ({ page }) => {
+  await page.goto('/')
+  await onSave(page, refuse(429, 'TOO_MANY_REQUESTS'))
+  await price(page).fill('100')
+  await order(page).click()
+  await expect(page.getByRole('alert')).toHaveText('Nie zamówiono. Za dużo prób naraz. Odczekaj chwilę i spróbuj ponownie.')
+})

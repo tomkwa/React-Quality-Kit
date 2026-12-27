@@ -149,6 +149,7 @@ const reasons: Record<number, string> = {
   403: 'Nie masz prawa zmieniać tej notatki.',
   404: 'Nie ma już takiego zamówienia.',
   412: 'Zamówienie zmieniło się w międzyczasie. Sprawdź je i zapisz ponownie.',
+  429: 'Za dużo prób naraz. Odczekaj chwilę i spróbuj ponownie.',
 }
 
 function NoteState({ order, isFresh, save, mine, draft }: FormProps) {

@@ -360,7 +360,9 @@ test('NOTE-24 nie wiadomo, a zamówienie znika: ekran nadal mówi, że nie wie, 
   await save(page).click()
   await expect(finish(page)).toBeVisible()
   await breakReads(page, orderId, 404)
+  const read = page.waitForResponse((response) => response.status() === 404)
   await comeBack(page)
+  await read
   await page.waitForTimeout(300)
   await expect(alert(page)).toContainText('Nie wiemy, czy notatka się zapisała.')
   await expect(note(page)).toHaveValue('Ważna')

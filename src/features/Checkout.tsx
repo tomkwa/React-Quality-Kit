@@ -112,7 +112,7 @@ function useOrderForm(save: Save, canEdit: boolean) {
     submit: (event: FormEvent) => {
       event.preventDefault()
       if (save.isUnknown) save.repeat()
-      else if (isReady) save.save({ amountCents, discountPct })
+      else if (isReady) save.save({ amountCents, discountPct, dueCents: quote.data })
     },
   }
 }
@@ -197,6 +197,7 @@ function Due({ quote }: { quote: ReturnType<typeof useQuote> }) {
 const reasons: Record<number, string> = {
   401: 'Wygasło logowanie. Zaloguj się w drugiej karcie i spróbuj ponownie.',
   403: 'Nie masz prawa składać zamówień.',
+  429: 'Za dużo prób naraz. Odczekaj chwilę i spróbuj ponownie.',
 }
 
 function OrderState({ save, isWaiting }: { save: Save; isWaiting: boolean }) {

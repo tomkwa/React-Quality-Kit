@@ -1,11 +1,11 @@
 import { queryOptions, skipToken, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
 import type { Draft } from '@/domain/note'
 import { answer, api, ApiError } from './api'
-import type { components, paths } from './api.gen'
+import type { components } from './api.gen'
 import { useSave } from './useSave'
 
 export type Order = components['schemas']['Order']
-type NewOrder = paths['/orders']['post']['requestBody']['content']['application/json']
+type NewOrder = { amountCents: number; discountPct: number; dueCents: number }
 type Price = { amountCents: number | null; discountPct: number }
 
 const missingAsNull = (error: unknown) => {
@@ -58,9 +58,9 @@ function useOrderSave<Content>(orderId: string, { action, send, isIn }: OrderSav
 export const useNewOrder = (orderId: string) =>
   useOrderSave(orderId, {
     action: 'new',
-    send: (order: Omit<NewOrder, 'orderId'>, id) =>
-      answer(api.POST('/orders', { params: { header: { 'Idempotency-Key': id } }, body: { ...order, orderId } })),
-    isIn: () => true,
+    send: ({ amountCents, discountPct }: NewOrder, id) =>
+      answer(api.POST('/orders', { params: { header: { 'Idempotency-Key': id } }, body: { orderId, amountCents, discountPct } })),
+    isIn: ({ amountCents }, { dueCents }) => amountCents === dueCents,
   })
 
 export const useOrderNote = (orderId: string) =>
