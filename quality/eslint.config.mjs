@@ -11,7 +11,7 @@ import { relative } from 'node:path'
 
 const manifest = JSON.parse(readFileSync('package.json', 'utf8'))
 const isNext = Boolean(manifest.dependencies?.next || manifest.devDependencies?.next)
-const saveHook = 'src/queries/useSave.ts'
+const apiClient = 'src/queries/api.ts'
 const files = ['src/**/*.{js,jsx,ts,tsx,mts,cts,mjs,cjs}']
 const effects = new Set(['useEffect', 'useLayoutEffect', 'useInsertionEffect'])
 const hook = /^use[A-Z]/u
@@ -164,33 +164,21 @@ const local = {
         }
       },
     })),
-    'one-save': rule((ctx) => {
+    'one-client': rule((ctx) => {
       const path = projectPath(ctx)
       const isQuery = path.startsWith('src/queries/')
       const names = new Set(['api'])
       const isApi = (n) => (n?.type === 'Identifier' ? names.has(n.name) : prop(n) === 'api')
-      const reach = (n) => report(ctx, n, 'Send requests from src/queries/ only, and every save through useSave. Call api.POST(...) directly, under its own name.')
+      const reach = (n) => report(ctx, n, 'Send requests from src/queries/ only. Call api.POST(...) directly, under its own name.')
       const check = (n, name) => {
-        if (/^(?:useMutation|getMutationCache)$/u.test(name) && path !== saveHook)
-          report(ctx, n, 'Save through useSave. It numbers, remembers and repeats the save, and never says saved too early.')
-        if (name === 'sendBeacon') report(ctx, n, 'Save through useSave. Nobody hears the answer to a beacon.')
+        if (name === 'sendBeacon') report(ctx, n, 'Send requests from src/queries/. Nobody hears the answer to a beacon.')
       }
-      const isWrite = (name) => typeof name !== 'string' || /^(?:POST|PUT|PATCH|DELETE)$/u.test(name)
-      const header = (n, name) => {
-        if (/^(?:idempotency-key|if-match)$/iu.test(name) && path !== saveHook)
-          report(ctx, n, 'Only useSave numbers a save. Pass on the header it gives to send.')
-      }
+      const isRequest = (name) => typeof name !== 'string' || /^(?:GET|POST|PUT|PATCH|DELETE|request)$/u.test(name)
       const source = (n) => {
         const from = n.source?.value
-        if (from === 'openapi-fetch' && path !== 'src/queries/api.ts')
+        if (from === 'openapi-fetch' && path !== apiClient)
           report(ctx, n, 'Use api from src/queries/api.ts. It throws on every refusal, another client would let you ignore it.')
-        if (/^(?:\.|@\/queries)\/(?:.*\/)?api(?:\.ts)?$/u.test(from)) client(n)
-        if (!/^@tanstack\/(?:react-query|query-core)$/u.test(from)) return
-        if (n.type === 'ExportAllDeclaration') report(ctx, n, 'Do not pass on the whole query library. It hides useMutation.')
-        for (const s of n.specifiers ?? []) {
-          const name = key(s.type === 'ExportSpecifier' ? s.local : s.imported)
-          check(s, name === 'MutationObserver' ? 'useMutation' : name)
-        }
+        if (/^(?:\.\.?|@\/queries)\/(?:.*\/)?api(?:\.ts)?$/u.test(from)) client(n)
       }
       const client = (n) => {
         if (n.type === 'ExportAllDeclaration') reach(n)
@@ -208,20 +196,14 @@ const local = {
         ExportAllDeclaration: source,
         MemberExpression(n) {
           check(n, prop(n))
-          if (isApi(n.object) && isWrite(prop(n)) && !(isQuery && called(n))) reach(n)
+          if (isApi(n.object) && isRequest(prop(n)) && !(isQuery && called(n))) reach(n)
         },
         'ObjectPattern > Property'(n) {
           check(n, key(n.key))
           const { init, right } = n.parent.parent
-          if (isApi(init ?? right) && isWrite(key(n.key))) reach(n)
-          if (/^(?:window|globalThis|self)$/u.test(init?.name) && /^(?:fetch|XMLHttpRequest|localStorage|sessionStorage|indexedDB)$/u.test(key(n.key)))
+          if (isApi(init ?? right) && isRequest(key(n.key))) reach(n)
+          if (/^(?:window|globalThis|self)$/u.test((init ?? right)?.name) && /^(?:fetch|XMLHttpRequest|localStorage|sessionStorage|indexedDB)$/u.test(key(n.key)))
             report(ctx, n, 'Use the network and the browser memory under their own names, so that the checks see them.')
-        },
-        Literal(n) {
-          header(n, n.value)
-        },
-        TemplateElement(n) {
-          header(n, n.value.cooked)
         },
       }
     }),
@@ -272,7 +254,7 @@ const forbid = (...names) => ({
       globals: names.map((name) => ({
         name,
         message:
-          'Only src/integrations/ talks to the browser memory, and only fetchInTime.ts there to the network. Use api from src/queries/, and let useSave keep drafts.',
+          'Only src/integrations/ talks to the browser memory, and only fetchInTime.ts there to the network. Use api from src/queries/.',
       })),
       checkGlobalObject: true,
     },
@@ -360,9 +342,9 @@ export default defineConfig([
     },
   },
   { files: ['src/components/ui/**'], rules: { '@typescript-eslint/consistent-type-imports': 'off' } },
-  ...(existsSync(saveHook)
+  ...(existsSync(apiClient)
     ? [
-        { files, rules: { 'project/one-save': 'error' } },
+        { files, rules: { 'project/one-client': 'error' } },
         { files, rules: forbid('fetch', 'XMLHttpRequest', 'localStorage', 'sessionStorage', 'indexedDB') },
         { files: ['src/integrations/**'], rules: forbid('fetch', 'XMLHttpRequest') },
         { files: ['src/integrations/fetchInTime.ts'], rules: forbid('XMLHttpRequest') },

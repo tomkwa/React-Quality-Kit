@@ -45,7 +45,7 @@ W TS działa `recommendedTypeChecked` z `projectService`. Linter używa najbliż
 
 **Próg przeglądu.** Od szóstego `useState`, trzeciego literalnego booleanu w `useState`, dziewiątego atrybutu bezpośrednio na komponencie JSX, ponad 200 linii funkcji lub 400 linii pliku, złożoności ponad 10 albo głębokości bloków ponad 3 pojawia się ostrzeżenie. Licznik linii pomija komentarze i puste wiersze. Spread liczy się jako jeden atrybut. Reguła store szuka formy `useNazwaStore()`. Kod może poprawnie reprezentować kilka niezależnych stanów.
 
-**Jeden zapis.** Gdy w aplikacji jest `src/queries/useSave.ts`, `project/one-save` zatrzymuje `useMutation` i nagłówki zapisu poza tym plikiem, `POST`, `PUT`, `PATCH` i `DELETE` klienta `api` poza `src/queries/`, przekazywanie tego klienta pod inną nazwą, drugiego klienta API i `sendBeacon`. `no-restricted-globals` zatrzymuje `localStorage`, `sessionStorage` i `indexedDB` poza `src/integrations/`, `fetch` poza `src/integrations/fetchInTime.ts`, a `XMLHttpRequest` wszędzie. Importu z `mock/` i `e2e/` do `src/` pilnuje Dependency Cruiser.
+**Jeden klient API.** Gdy w aplikacji jest `src/queries/api.ts`, `project/one-client` zatrzymuje zapytania klienta `api` poza `src/queries/`, przekazywanie tego klienta pod inną nazwą, drugiego klienta API i `sendBeacon`. `no-restricted-globals` zatrzymuje `localStorage`, `sessionStorage` i `indexedDB` poza `src/integrations/`, `fetch` poza `src/integrations/fetchInTime.ts`, a `XMLHttpRequest` wszędzie. Importu z `mock/` i `e2e/` do `src/` pilnuje Dependency Cruiser.
 
 **Bez komentarzy.** Reguła `project/no-comments` zgłasza każdy komentarz w `src/`. Komentarz przestaje być prawdziwy po zmianie kodu, a agent poprawiający kod rzadko go aktualizuje. Intencję zapisz w nazwach, typach i testach, a uzasadnienie w opisie PR. Jedyny wyjątek to `/// <reference ... />` w pliku `.d.ts`. Przy okazji znikają obejścia oparte na komentarzach, czyli dyrektywy wyłączające lint, `@ts-expect-error` i znacznik `@public` ukrywający eksport przed Knip. Pliki generowane z komentarzami dodaj centralnie do `globalIgnores`.
 
@@ -73,7 +73,7 @@ Przykład z `src/integrations/useDocumentTitle.ts` zakłada jednego właściciel
 
 ```sh
 node quality/node_modules/eslint/bin/eslint.js --config quality/eslint.config.mjs --print-config src/main.tsx
-node quality/node_modules/eslint/bin/eslint.js --config quality/eslint.config.mjs src/features/Catalog.tsx
+node quality/node_modules/eslint/bin/eslint.js --config quality/eslint.config.mjs src/features/OrderNote.tsx
 ```
 
 Podstaw rzeczywistą ścieżkę pliku. Zdiagnozuj regułę, popraw kod i dodaj reprodukcję. Jeżeli zasada jest błędna, zmień ją centralnie, dodaj test pozytywny i negatywny w `quality/test.mjs` i uzasadnij zmianę w PR. Szczególnej uwagi wymagają mutowalne szkice Immer, generowane typy, testy negatywne TypeScript i kontrolowana sanitacja HTML. Obecna polityka jest celowo rygorystyczna również w testach umieszczonych w src.
@@ -82,10 +82,10 @@ Podstaw rzeczywistą ścieżkę pliku. Zdiagnozuj regułę, popraw kod i dodaj r
 
 | Katalog | Odpowiedzialność | Zakazane importy sprawdzane przez Dependency Cruiser |
 |---|---|---|
-| `src/app`, `src/pages` | Kompozycja routingu | Cykle |
-| `src/features` | Ekrany i funkcje biznesowe | app, pages |
-| `src/components`, `src/hooks` | Wspólne UI i hooki | features, app, pages |
-| `src/queries`, `src/stores`, `src/integrations` | Dostęp do danych i adaptery | components, hooks, features, app, pages |
+| `src/app`, `src/pages`, `src/routes` | Kompozycja routingu | Cykle |
+| `src/features` | Ekrany i funkcje biznesowe | app, pages, routes |
+| `src/components`, `src/hooks` | Wspólne UI i hooki | features, app, pages, routes |
+| `src/queries`, `src/stores`, `src/integrations` | Dostęp do danych i adaptery | components, hooks, features, app, pages, routes |
 | `src/domain` | Czyste reguły, modele i wyliczenia | Pozostałe warstwy src, bezpośrednie zależności od wykrytych pakietów React, Next, Zustand i React Query |
 
 Cykle sprawdzane są w całym src, także przy importach typów. Reguły odwołują się do rozwiązanych ścieżek. Włączono także wykrywanie nierozwiązanych lokalnych importów względnych i `@/` z wyjątkami dla wybranych zasobów. Przy innych aliasach uzupełnij `quality/dependency-cruiser.cjs` i tsconfig. Nieznana nazwa katalogu może ominąć regułę kierunku. W domenie nadal trzeba przejrzeć pośrednie zależności, I/O i dostęp do globalnych API.
@@ -107,6 +107,6 @@ dot -Tsvg imports.dot -o imports.svg
 
 ## 4. Co wymaga człowieka lub testu zachowania
 
-Analiza składniowa rozpoznaje typowe importy, aliasy, namespace, destrukturyzację i reeksporty. Nie śledzi każdego przepływu symboli między modułami. Nie zatrzyma też adaptera, który przyjmuje dowolną funkcję i wywołuje ją w efekcie. Zmiany w `src/integrations/` i `quality/` obejmij przeglądem właścicieli. Może też pomylić lokalną funkcję o nazwie hooka React z hookiem. Reguły nie ustalą samodzielnie kompletności logiki uprawnień, intencji zapisu, dopuszczalnych stanów biznesowych, optymalnej kolejności requestów ani jakości abstrakcji. Sprawdź [scenariusze](wzorce.md) i [testy interakcji](narzedzia.md).
+Analiza składniowa rozpoznaje typowe importy, aliasy, namespace, destrukturyzację i reeksporty. Nie śledzi każdego przepływu symboli między modułami. Nie zatrzyma też adaptera, który przyjmuje dowolną funkcję i wywołuje ją w efekcie. Zmiany w `src/integrations/` i `quality/` obejmij przeglądem właścicieli. Może też pomylić lokalną funkcję o nazwie hooka React z hookiem. Reguły nie ustalą samodzielnie kompletności logiki uprawnień, intencji zapisu, dopuszczalnych stanów biznesowych, optymalnej kolejności requestów ani jakości abstrakcji. Sprawdź listę prób w [AGENTS.md](../AGENTS.md) oraz [testy interakcji](narzedzia.md).
 
 [ESLint](https://eslint.org/docs/latest/use/configure/configuration-files) · [typescript-eslint](https://typescript-eslint.io/getting-started/typed-linting/) · [React Hooks](https://react.dev/reference/eslint-plugin-react-hooks) · [ESLint React](https://www.eslint-react.xyz/) · [TanStack Query](https://tanstack.com/query/latest/docs/eslint/eslint-plugin-query) · [Oxlint](https://oxc.rs/docs/guide/usage/linter/config) · [Knip](https://knip.dev/reference/configuration) · [Dependency Cruiser](https://github.com/sverweij/dependency-cruiser/blob/main/doc/rules-reference.md)

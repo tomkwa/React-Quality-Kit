@@ -5,5 +5,5 @@ export const Route = createFileRoute('/orders/$orderId')({ component: OrderPage 
 
 function OrderPage() {
   const { orderId } = Route.useParams()
-  return <OrderNote orderId={orderId} />
+  return <OrderNote key={orderId} orderId={orderId} />
 }

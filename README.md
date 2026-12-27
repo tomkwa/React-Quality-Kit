@@ -19,14 +19,14 @@ Ekran wyceny i zakupu działa pod `http://localhost:5173` na atrapie API. Po zak
 |---|---|
 | `npm run check` | Zgodność typów z `contract/openapi.json`, lint, typy, dostępność, warstwy, martwy kod, nagłówki zapisów w opisie API |
 | `npm test` | Czysta logika i zgodność atrapy z opisem API |
-| `npm run test:browser` | Scenariusze i wypadki przy zapisie na desktopie (Chromium) i iPadzie (WebKit), z nagraniem w `reports/browser/` |
+| `npm run test:browser` | Scenariusze i próby zepsucia na desktopie (Chromium) i iPadzie (WebKit), z nagraniem w `reports/browser/` |
 | `npm run policy:test` | Czy same reguły łapią to, co obiecują |
 | `npm run api:types` | Typy na nowo po zmianie opisu API |
 | `npm run test:ci` | Wszystko, czego nie robi `check`, razem z instalacją przeglądarek |
 
-### Nowy zapis
+### Nowa funkcja
 
-Każdy zapis idzie przez wspólny formularz. Pilnuje on numeru zapisu, wersji, szkicu w przeglądarce, podwójnego kliknięcia, zgubionej odpowiedzi i cudzych zmian. Autor funkcji podaje, jak wczytać dokument, jakie są pola, co wysłać i jak nazwać odmowy. Wzór to `src/features/OrderNote.tsx` z `useOrderNote` w `src/queries/orders.ts`, a testy wypadków uruchamia jedno wywołanie `accidents(...)` w `e2e/order.spec.ts`. Ten sam zapis ma trzy kształty: cały ekran (`SaveForm`), część ekranu (`SaveSection`) i czynność jednym kliknięciem, także w wierszu listy (`SaveButton`). Zapis, którego nie widać na ekranie, pokazuje mały przycisk `Unfinished`. Kroki są w [AGENTS.md](AGENTS.md).
+Agent dostaje w [AGENTS.md](AGENTS.md) krótkie zasady i listę prób zepsucia własnego ekranu: zgubiona odpowiedź, podwójne kliknięcie, cudza zmiana, wolna sieć, bzdury w adresie i podobne. Najpierw buduje ekran, potem próbuje go zepsuć w przeglądarce i poprawia przyczyny. Dwa przykłady pokazują styl, a nie obowiązkowy formularz: `src/features/OrderNote.tsx` zmienia dokument, `src/features/Checkout.tsx` tworzy nowy. Ich scenariusze są w `e2e/`.
 
 Makieta to brudnopis ze zmyślonymi danymi w `tmp/`. Do niczego nie jest podłączona i znika po zbudowaniu funkcji.
 
@@ -69,7 +69,7 @@ Dodaj `graphify-out/` do głównego `.gitignore` przed użyciem Graphify. Upewni
 
 | Poziom | Przykłady |
 |---|---|
-| Błąd w `check` | Surowe efekty poza adapterami, efekt pod zmienioną nazwą lub przekazany jako wartość, każdy komentarz w `src/`, zawężające rzutowania `as`, złamanie reguł hooków, wybrane błędy typów i Promise, niestabilne klucze, błędy zapytań, naruszenie warstw, cykle, nieużywane pliki lub eksporty. W szablonie także zapis z pominięciem wspólnego formularza, `fetch` poza `src/integrations/fetchInTime.ts`, pamięć przeglądarki poza `src/integrations/`, `XMLHttpRequest` i `sendBeacon` gdziekolwiek oraz zapis w opisie API bez wymaganych nagłówków |
+| Błąd w `check` | Surowe efekty poza adapterami, efekt pod zmienioną nazwą lub przekazany jako wartość, każdy komentarz w `src/`, zawężające rzutowania `as`, złamanie reguł hooków, wybrane błędy typów i Promise, niestabilne klucze, błędy zapytań, naruszenie warstw, cykle, nieużywane pliki lub eksporty. W szablonie także zapytania do API poza `src/queries/`, `fetch` poza `src/integrations/fetchInTime.ts`, pamięć przeglądarki poza `src/integrations/`, `XMLHttpRequest` i `sendBeacon` gdziekolwiek oraz zapis w opisie API bez wymaganych nagłówków |
 | Ostrzeżenie w `check`, błąd w `strict` | Szeroka subskrypcja magazynu, nadmiar stanu, rozmiar i złożoność komponentu. Dodatkowo strict kontroluje pakiety przez Knip |
 | Weryfikacja w PR lub w testach | Poprawność synchronizacji, tożsamość organizacji i rekordu, obsługa konfliktów i anulowania, wydajność, dostępność z klawiatury, poprawność biznesowa |
 
@@ -79,10 +79,9 @@ Przykładowy workflow wykonuje `check`. Po opanowaniu ostrzeżeń można zastąp
 
 | Plik | Przeznaczenie |
 |---|---|
-| [AGENTS.md](AGENTS.md) | Zwięzłe instrukcje dla agentów po angielsku |
+| [AGENTS.md](AGENTS.md) | Instrukcje dla agentów po angielsku i lista prób zepsucia własnego ekranu |
 | [quality/eslint.config.mjs](quality/eslint.config.mjs) | Faktyczna konfiguracja z lokalnymi regułami |
 | [docs/kontrole.md](docs/kontrole.md) | Komendy, diagnostyka, kierunki importów, ograniczenia i wdrożenie |
-| [docs/wzorce.md](docs/wzorce.md) | Wzorce i antywzorce na przykładach PIM, pamięć podręczna, edycja i testy |
 | [docs/narzedzia.md](docs/narzedzia.md) | React Doctor, React Scan, Vitest, Testing Library, Playwright, axe i Vercel |
 | [docs/graphify.md](docs/graphify.md) | Lokalny graf kodu, klastry i wyszukiwanie konsumentów |
 | [quality/test.mjs](quality/test.mjs) | Testy pozytywne i negatywne polityki |

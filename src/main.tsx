@@ -1,16 +1,17 @@
 import { StrictMode } from 'react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { createRouter, RouterProvider } from '@tanstack/react-router'
+import { createRouter, RouterProvider, stringifySearchWith } from '@tanstack/react-router'
 import { createRoot } from 'react-dom/client'
 import './index.css'
-import { openDrafts } from './integrations/drafts'
 import { routeTree } from './routeTree.gen'
 
-openDrafts('')
-
-const router = createRouter({ routeTree })
+const router = createRouter({
+  routeTree,
+  parseSearch: (text) => Object.fromEntries(new URLSearchParams(text)),
+  stringifySearch: stringifySearchWith(JSON.stringify),
+})
 const client = new QueryClient({
-  defaultOptions: { queries: { networkMode: 'always' }, mutations: { networkMode: 'always' } },
+  defaultOptions: { queries: { networkMode: 'always', retry: false }, mutations: { networkMode: 'always' } },
 })
 
 declare module '@tanstack/react-router' {

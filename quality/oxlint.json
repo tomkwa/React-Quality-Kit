@@ -25,7 +25,7 @@
     "jsx-a11y/tabindex-no-positive": "error"
   },
   "settings": {
-    "jsx-a11y": {"components": {"Button": "button", "Input": "input", "Label": "label"}}
+    "jsx-a11y": {"components": {"Button": "button", "Input": "input", "Label": "label", "Textarea": "textarea"}}
   },
   "overrides": [
     {

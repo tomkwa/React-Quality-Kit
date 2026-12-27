@@ -71,7 +71,7 @@ export function createApi<State>(contract: any, createState: () => State, answer
 
     if (method === 'GET' || operation['x-writes-nothing']) {
       const data = run(session.state)
-      return typeof data === 'object' ? checked(found, data, versionOf(path.includes('{') ? documentOf(path, pathname, body) : '')) : [404, { error: 'NOT_FOUND' }]
+      return data && typeof data === 'object' ? checked(found, data, versionOf(path.includes('{') ? documentOf(path, pathname, body) : '')) : [404, { error: 'NOT_FOUND' }]
     }
 
     const read = (document: string) => respond('GET', new URL(document, url), undefined, name)
