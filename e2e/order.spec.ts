@@ -1,11 +1,12 @@
 import { randomUUID } from 'node:crypto'
 import type { Page } from '@playwright/test'
-import { clickTwice, comeBack, gate, loseAnswer, newOrder, onSave, pass, readOrder, refuse, someoneNotes } from './network.ts'
+import { breakReads, clickTwice, comeBack, gate, loseAnswer, newOrder, onSave, pass, readOrder, refuse, someoneNotes } from './network.ts'
 import { expect, test } from './test.ts'
 
 const note = (page: Page) => page.getByLabel('Notatka', { exact: true })
 const save = (page: Page) => page.getByRole('button', { name: 'Zapisz notatkę' })
 const finish = (page: Page) => page.getByRole('button', { name: 'Sprawdź i dokończ' })
+const giveUp = (page: Page) => page.getByRole('button', { name: 'Porzuć próbę' })
 const saved = (page: Page) => page.getByText('Zapisano notatkę.')
 const alert = (page: Page) => page.getByRole('alert')
 
@@ -145,7 +146,7 @@ test('NOTE-09 nieznane zamówienie nie udaje pustego, a usunięte w trakcie nie 
   await page.route('**/api/orders/**', refuse(404, 'NOT_FOUND'))
   await save(page).click()
   await expect(alert(page)).toContainText('Nie ma takiego zamówienia.')
-  await expect(page.getByLabel('Twoja niezapisana notatka')).toHaveValue('Długi tekst,\nktórego szkoda')
+  await expect(page.getByLabel('Twoja notatka')).toHaveValue('Długi tekst,\nktórego szkoda')
 })
 
 test('NOTE-10 za długiej notatki nie da się zapisać i widać, o ile ją skrócić', async ({ page }) => {
@@ -203,6 +204,7 @@ test('NOTE-13 odmowę widać także wtedy, gdy ktoś wcześniej zmienił notatk�
   await onSave(page, refuse(401, 'UNAUTHORIZED'))
   await page.getByRole('button', { name: 'Zastąp notatkę' }).click()
   await expect(alert(page)).toContainText('Nie zapisano. Wygasło logowanie.')
+  await expect(alert(page)).toContainText('Ktoś zmienił notatkę na: „Od Ani”.')
 })
 
 test('NOTE-14 powrót w trakcie zapisu: ekran mówi, że zapisuje, i nie przyjmuje drugiego tekstu', async ({ page }) => {
@@ -232,6 +234,7 @@ test('NOTE-15 ktoś zapisał to samo: nie ma już czego zapisywać ani o co pyta
   await note(page).fill('Pilne')
   await someoneNotes(page.request, orderId, 'Pilne')
   await comeBack(page)
+  await expect(page.getByText('Taka notatka jest już zapisana.')).toBeVisible()
   await expect(page.getByText('Masz niezapisane zmiany.')).toHaveCount(0)
   await expect(save(page)).toBeDisabled()
 })
@@ -246,6 +249,8 @@ test('NOTE-16 zapis doszedł, a zamówienie ktoś usunął: ekran nie mówi, że
   await finish(page).click()
   await expect(page.getByText('Notatka się zapisała, ale ktoś usunął potem to zamówienie.')).toBeVisible()
   await expect(page.getByText('Nie zapisano')).toHaveCount(0)
+  await expect(page.getByLabel('Twoja notatka')).toHaveValue('Ważna')
+  await expect(page.getByRole('main').getByRole('button')).toHaveCount(0)
 })
 
 test('NOTE-17 po zapisie nieudane odświeżenie zabiera „Zapisano”, a nie dokłada go do błędu', async ({ page }) => {
@@ -277,7 +282,7 @@ test('NOTE-19 zapis doszedł, a zamówienia już nie ma: ekran nie nazywa notatk
   await page.route('**/api/orders/*', refuse(404, 'NOT_FOUND'))
   await finish(page).click()
   await expect(alert(page)).toContainText('Notatka się zapisała, ale ktoś usunął potem to zamówienie.')
-  await expect(page.getByLabel('Treść notatki')).toHaveValue('Ważna')
+  await expect(page.getByLabel('Twoja notatka')).toHaveValue('Ważna')
   await expect(page.getByText('niezapisana')).toHaveCount(0)
   await page.goBack()
   await expect(page).toHaveURL(/checkout/)
@@ -321,4 +326,97 @@ test('NOTE-21 wyjście, gdy nie wiadomo: po powrocie ekran nadal to mówi i koń
   expect(sent).toHaveLength(3)
   expect(sent[2]).toMatchObject({ version: '"2.0"', body: { note: 'Druga' } })
   expect(sent[2]?.['id']).not.toBe(sent[0]?.['id'])
+})
+
+test('NOTE-22 odmowa, a potem cudza zmiana: widać jej treść, zanim przycisk ją zastąpi', async ({ page }) => {
+  const orderId = await open(page)
+  await onSave(page, (route, turn) => (turn === 1 ? refuse(401, 'UNAUTHORIZED')(route) : pass(route)))
+  await note(page).fill('Moja')
+  await save(page).click()
+  await expect(alert(page)).toContainText('Nie zapisano. Wygasło logowanie.')
+  await someoneNotes(page.request, orderId, 'Pilne od Ani')
+  await comeBack(page)
+  await expect(alert(page)).toContainText('Ktoś zmienił notatkę na: „Pilne od Ani”.')
+  await page.getByRole('button', { name: 'Zastąp notatkę' }).click()
+  await expect(saved(page)).toBeVisible()
+  await expect(alert(page)).toHaveCount(0)
+})
+
+test('NOTE-23 odmowa, bo ktoś zapisał dokładnie to samo: ekran nie mówi, że nie zapisano', async ({ page }) => {
+  const orderId = await open(page)
+  await note(page).fill('Pilne')
+  await someoneNotes(page.request, orderId, 'Pilne')
+  await save(page).click()
+  await expect(page.getByText('Taka notatka jest już zapisana.')).toBeVisible()
+  await expect(alert(page)).toHaveCount(0)
+  await expect(save(page)).toBeDisabled()
+})
+
+test('NOTE-24 nie wiadomo, a zamówienie znika: ekran nadal mówi, że nie wie, i pozwala to sprawdzić', async ({ page }) => {
+  const orderId = await open(page)
+  await onSave(page, (route, turn) => (turn === 1 ? loseAnswer(route) : refuse(410, 'GONE')(route)))
+  await note(page).fill('Ważna')
+  await save(page).click()
+  await expect(finish(page)).toBeVisible()
+  await breakReads(page, orderId, 404)
+  await comeBack(page)
+  await page.waitForTimeout(300)
+  await expect(alert(page)).toContainText('Nie wiemy, czy notatka się zapisała.')
+  await expect(note(page)).toHaveValue('Ważna')
+  await finish(page).click()
+  await expect(alert(page)).toContainText('Notatka się zapisała, ale ktoś usunął potem to zamówienie.')
+})
+
+test('NOTE-25 serwer stale zwraca błąd: po powrocie można porzucić próbę, poprawić tekst i go zapisać', async ({ page }) => {
+  await openFromCheckout(page)
+  let isBroken = true
+  const sent = await onSave(page, (route) => (isBroken ? refuse(500, 'FAIL')(route) : pass(route)))
+  await note(page).fill('Pechowa')
+  await save(page).click()
+  await expect(finish(page)).toBeVisible()
+  await leaveAndReturn(page)
+  await finish(page).click()
+  await expect(alert(page)).toContainText('Nie wiemy, czy notatka się zapisała.')
+  await giveUp(page).click()
+  await expect(note(page)).toHaveValue('Pechowa')
+  await expect(page.getByText('Masz niezapisane zmiany.')).toBeVisible()
+  await note(page).fill('Poprawiona')
+  isBroken = false
+  await save(page).click()
+  await expect(saved(page)).toBeVisible()
+  expect(sent[1]).toEqual(sent[0])
+  expect(sent).toHaveLength(3)
+  expect(sent[2]).toMatchObject({ version: '"1.0"', body: { note: 'Poprawiona' } })
+  expect(sent[2]?.['id']).not.toBe(sent[0]?.['id'])
+})
+
+test('NOTE-26 porzucona próba, która jednak doszła: ekran mówi, że notatka jest zapisana', async ({ page }) => {
+  const orderId = await open(page)
+  await onSave(page, (route, turn) => (turn === 1 ? loseAnswer(route) : pass(route)))
+  await note(page).fill('Pierwsza')
+  await save(page).click()
+  await giveUp(page).click()
+  await expect(page.getByText('Taka notatka jest już zapisana.')).toBeVisible()
+  await expect(save(page)).toBeDisabled()
+  await note(page).fill('Druga')
+  await save(page).click()
+  await expect(saved(page)).toBeVisible()
+  expect(await readOrder(page.request, orderId)).toMatchObject({ note: 'Druga', version: '3.0' })
+})
+
+test('NOTE-27 „Zapisano” znika po wyjściu i nie wraca, także gdy ktoś potem zmienił notatkę', async ({ page }) => {
+  await openFromCheckout(page)
+  const orderId = page.url().split('/').at(-1) ?? ''
+  await note(page).fill('Pierwsza')
+  await save(page).click()
+  await expect(saved(page)).toBeVisible()
+  await page.goBack()
+  await page.getByRole('link', { name: 'Zobacz zamówienie' }).click()
+  await expect(note(page)).toHaveValue('Pierwsza')
+  await expect(saved(page)).toHaveCount(0)
+  await page.goBack()
+  await someoneNotes(page.request, orderId, 'Od Ani')
+  await page.getByRole('link', { name: 'Zobacz zamówienie' }).click()
+  await expect(note(page)).toHaveValue('Od Ani')
+  await expect(page.getByText(/Zapisano/)).toHaveCount(0)
 })

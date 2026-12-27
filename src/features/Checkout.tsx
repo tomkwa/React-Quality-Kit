@@ -1,4 +1,4 @@
-import { useId, useState, type FormEvent, type ReactNode } from 'react'
+import { useId, useState, type FormEvent } from 'react'
 import { Link, useNavigate } from '@tanstack/react-router'
 import { LeaveGuard } from '@/components/LeaveGuard'
 import { LoadProblem } from '@/components/LoadProblem'
@@ -18,25 +18,28 @@ const discounts = [0, 10, 20, 30, 40, 50]
 const placeNew = () => ({ to: '/checkout/$orderId', params: { orderId: crypto.randomUUID() } }) as const
 
 function stageOf(order: Order | null | undefined, save: Save) {
-  if (save.isSaving || save.isUnknown) return 'unsure'
+  if (save.isUndecided) return 'unsure'
   if (save.refusal?.status === 410) return 'gone'
-  if (order === null) return 'open'
-  return order ? 'existing' : 'unread'
+  if (order === undefined) return 'unread'
+  if (order === null) return save.saved ? 'gone' : 'open'
+  if (save.refusal?.status === 409) return 'taken'
+  return save.saved ? 'placed' : 'found'
 }
+
+const knownWithoutReading = new Set(['unsure', 'gone', 'placed'])
 
 export function Checkout({ orderId }: { orderId: string }) {
   const order = useOrder(orderId)
   const save = useNewOrder(orderId)
   const stage = stageOf(order.data, save)
-  const isOpen = stage === 'open' || stage === 'unsure'
+  const hasForm = stage === 'open' || stage === 'unsure'
   const form = useOrderForm(save, stage === 'open')
   return (
     <main className="mx-auto grid max-w-3xl gap-6 p-6">
-      {stage !== 'unsure' && <Reading order={order} />}
-      {stage === 'gone' && <Result {...outcomes.gone} />}
-      {stage === 'existing' && order.data && <Existing order={order.data} save={save} />}
-      {isOpen && <OrderForm save={save} form={form} />}
-      <LeaveGuard isUnsafe={isOpen && form.isTouched} warning={warnings[stage === 'unsure' ? 'unsure' : 'open']} />
+      {!knownWithoutReading.has(stage) && <Reading order={order} />}
+      {hasForm && <OrderForm save={save} form={form} />}
+      {!hasForm && stage !== 'unread' && <Result {...outcomes[stage]} order={stage === 'gone' ? null : order.data} />}
+      <LeaveGuard isUnsafe={hasForm && form.isTouched} warning={warnings[stage === 'unsure' ? 'unsure' : 'open']} />
     </main>
   )
 }
@@ -58,18 +61,7 @@ const outcomes = {
   gone: { title: 'Zamówienie usunięte', text: 'Zamówienie doszło, ale ktoś je potem usunął. Żeby zamówić jeszcze raz, zacznij nowe.', isBad: true },
 }
 
-function Existing({ order, save }: { order: Order; save: Save }) {
-  const { title, text, isBad } = outcomes[save.refusal?.status === 409 ? 'taken' : save.saved ? 'placed' : 'found']
-  return (
-    <Result title={title} text={`${text} ${invoiceText(order)}`} isBad={isBad}>
-      <Link to="/orders/$orderId" params={{ orderId: order.orderId }} className="flex min-h-11 items-center underline underline-offset-4">
-        Zobacz zamówienie
-      </Link>
-    </Result>
-  )
-}
-
-function Result({ title, text, isBad, children }: { title: string; text: string; isBad: boolean; children?: ReactNode }) {
+function Result({ title, text, isBad, order }: { title: string; text: string; isBad: boolean; order: Order | null | undefined }) {
   const navigate = useNavigate()
   const startNew = () => {
     navigate(placeNew()).catch(reportError)
@@ -82,8 +74,12 @@ function Result({ title, text, isBad, children }: { title: string; text: string;
         </CardTitle>
       </CardHeader>
       <CardContent className="grid justify-items-start gap-6">
-        <Notice tone={isBad ? 'error' : 'good'}>{text}</Notice>
-        {children}
+        <Notice tone={isBad ? 'error' : 'good'}>{order ? `${text} ${invoiceText(order)}` : text}</Notice>
+        {order && (
+          <Link to="/orders/$orderId" params={{ orderId: order.orderId }} className="flex min-h-11 items-center underline underline-offset-4">
+            Zobacz zamówienie
+          </Link>
+        )}
         <Button type="button" variant="outline" size="lg" onClick={startNew}>
           Nowe zamówienie
         </Button>
@@ -92,32 +88,31 @@ function Result({ title, text, isBad, children }: { title: string; text: string;
   )
 }
 
-function useOrderForm(save: Save, isOpen: boolean) {
+function useOrderForm(save: Save, canEdit: boolean) {
   const [price, setPrice] = useState(() => (save.unsaved ? textOfCents(save.unsaved.amountCents) : ''))
   const [discount, setDiscount] = useState(() => String(save.unsaved?.discountPct ?? 0))
   const amountCents = parseCents(price)
   const discountPct = Number(discount)
-  const quote = useQuote({ amountCents, discountPct }, isOpen)
-  const isReady = isOpen && amountCents !== null && quote.isSuccess && !quote.isFetching
+  const quote = useQuote({ amountCents, discountPct }, canEdit)
+  const isReady = canEdit && amountCents !== null && quote.isSuccess && !quote.isFetching
   return {
     price,
     discount,
     quote,
-    isLocked: !isOpen,
+    isLocked: !canEdit,
     isTouched: price !== '' || discountPct !== 0,
     problem: problemOfPrice(price),
     canSubmit: isReady || save.isUnknown,
     change: (set: (value: string) => void) => (event: { target: { value: string } }) => {
-      save.reset()
+      save.forget()
       set(event.target.value)
     },
     setPrice,
     setDiscount,
     submit: (event: FormEvent) => {
       event.preventDefault()
-      const finish = () => undefined
-      if (save.isUnknown) save.repeat(finish)
-      else if (isReady) save.save({ amountCents, discountPct }, finish)
+      if (save.isUnknown) save.repeat()
+      else if (isReady) save.save({ amountCents, discountPct })
     },
   }
 }
@@ -169,9 +164,16 @@ function OrderForm({ save, form }: { save: Save; form: ReturnType<typeof useOrde
           <div className="min-h-12">
             <OrderState save={save} isWaiting={form.quote.isFetching} />
           </div>
-          <Button type="submit" size="lg" disabled={!form.canSubmit} focusableWhenDisabled className="justify-self-end">
-            {save.isUnknown ? 'Sprawdź i dokończ' : 'Zamów'}
-          </Button>
+          <div className="flex justify-end gap-3">
+            {save.isUnknown && (
+              <Button type="button" variant="outline" size="lg" onClick={save.giveUp}>
+                Porzuć próbę
+              </Button>
+            )}
+            <Button type="submit" size="lg" disabled={!form.canSubmit} focusableWhenDisabled>
+              {save.isUnknown ? 'Sprawdź i dokończ' : 'Zamów'}
+            </Button>
+          </div>
         </form>
       </CardContent>
     </Card>
@@ -200,7 +202,7 @@ const reasons: Record<number, string> = {
 
 function OrderState({ save, isWaiting }: { save: Save; isWaiting: boolean }) {
   if (save.isSaving) return <Notice tone="wait">Wysyłam zamówienie…</Notice>
-  if (save.isUnknown) return <Notice tone="warn">Nie wiemy, czy zamówienie doszło. Kliknij „Sprawdź i dokończ”, nie zapłacisz drugi raz.</Notice>
+  if (save.isUnknown) return <Notice tone="warn">Nie wiemy, czy zamówienie doszło. Kliknij „Sprawdź i dokończ”, nie zapłacisz drugi raz. Żeby poprawić cenę, porzuć próbę.</Notice>
   if (save.refusal) return <Notice tone="error">Nie zamówiono. {reasons[save.refusal.status] ?? 'Serwer odmówił. Sprawdź cenę i spróbuj ponownie.'}</Notice>
   return isWaiting && <Notice tone="wait">Czekamy na cenę do zapłaty</Notice>
 }

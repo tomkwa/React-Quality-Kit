@@ -1,9 +1,10 @@
 import type { Page } from '@playwright/test'
-import { clickTwice, comeBack, gate, loseAnswer, newOrder, onSave, pass, readOrder, refuse } from './network.ts'
+import { breakReads, clickTwice, comeBack, gate, loseAnswer, newOrder, onSave, pass, readOrder, refuse } from './network.ts'
 import { expect, test } from './test.ts'
 
 const order = (page: Page) => page.getByRole('button', { name: 'Zamów' })
 const finish = (page: Page) => page.getByRole('button', { name: 'Sprawdź i dokończ' })
+const giveUp = (page: Page) => page.getByRole('button', { name: 'Porzuć próbę' })
 const price = (page: Page) => page.getByLabel('Cena (zł)')
 const due = (page: Page) => page.getByLabel('Do zapłaty')
 const placed = (page: Page) => page.getByText('Zamówienie przyjęte. Faktur')
@@ -261,4 +262,63 @@ test('ORD-19 wybrany sam rabat też nie przepada bez pytania', async ({ page }) 
   await page.getByLabel('Rabat').selectOption('50%')
   await page.goBack()
   await expect(page.getByRole('dialog')).toHaveAccessibleDescription(/^Zamówienie nie jest złożone\./)
+})
+
+async function placeOrder(page: Page) {
+  await page.goto('/')
+  await price(page).fill('100')
+  await order(page).click()
+  await expect(placed(page)).toBeVisible()
+}
+
+test('ORD-20 przyjęte zamówienie, które ktoś usunął: ekran to mówi, także po powrocie, i nie otwiera formularza', async ({ page }) => {
+  await placeOrder(page)
+  await breakReads(page, idOf(page), 404)
+  await comeBack(page)
+  await expect(page.getByRole('heading')).toHaveText('Zamówienie usunięte')
+  await expect(page.getByRole('button')).toHaveText(['Nowe zamówienie'])
+  await page.getByRole('button', { name: 'Nowe zamówienie' }).click()
+  await expect(price(page)).toHaveValue('')
+  await page.goBack()
+  await expect(page.getByRole('heading')).toHaveText('Zamówienie usunięte')
+})
+
+test('ORD-21 nieudane odświeżenie nie podważa przyjętego zamówienia', async ({ page }) => {
+  await placeOrder(page)
+  await breakReads(page, idOf(page), 503)
+  const read = page.waitForResponse((response) => response.status() === 503)
+  await comeBack(page)
+  await read
+  await page.waitForTimeout(300)
+  await expect(placed(page)).toBeVisible()
+  await expect(page.getByRole('alert')).toHaveCount(0)
+})
+
+test('ORD-22 serwer stale zwraca błąd: można porzucić próbę, poprawić cenę i zamówić pod tym samym numerem', async ({ page }) => {
+  await page.goto('/')
+  let isBroken = true
+  const sent = await onSave(page, (route) => (isBroken ? refuse(500, 'FAIL')(route) : pass(route)))
+  await price(page).fill('100')
+  await order(page).click()
+  await finish(page).click()
+  await expect(page.getByRole('alert')).toContainText('Nie wiemy, czy zamówienie doszło.')
+  await giveUp(page).click()
+  await expect(price(page)).toHaveValue('100')
+  await price(page).fill('90')
+  isBroken = false
+  await order(page).click()
+  await expect(placed(page)).toHaveText(invoice('90,00'))
+  expect(sent[1]).toEqual(sent[0])
+  expect(sent[2]?.['id']).not.toBe(sent[0]?.['id'])
+  expect(sent[2]?.['body']).toMatchObject({ orderId: idOf(page) })
+})
+
+test('ORD-23 porzucona próba, która jednak doszła: ekran pokazuje to zamówienie, a nie formularz', async ({ page }) => {
+  await page.goto('/')
+  await onSave(page, loseAnswer)
+  await price(page).fill('100')
+  await order(page).click()
+  await giveUp(page).click()
+  await expect(page.getByRole('heading')).toHaveText('To zamówienie już jest')
+  await expect(page.getByRole('status')).toContainText(invoice('100,00'))
 })

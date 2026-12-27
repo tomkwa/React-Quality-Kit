@@ -85,7 +85,8 @@ Podstaw rzeczywistą ścieżkę pliku. Zdiagnozuj regułę, popraw kod i dodaj r
 | `src/app`, `src/pages`, `src/routes` | Kompozycja routingu | Cykle |
 | `src/features` | Ekrany i funkcje biznesowe | app, pages, routes |
 | `src/components`, `src/hooks` | Wspólne UI i hooki | features, app, pages, routes |
-| `src/queries`, `src/stores`, `src/integrations` | Dostęp do danych i adaptery | components, hooks, features, app, pages, routes |
+| `src/queries`, `src/stores` | Dostęp do danych | components, hooks, features, app, pages, routes |
+| `src/integrations` | Adaptery | queries, stores, components, hooks, features, app, pages, routes |
 | `src/domain` | Czyste reguły, modele i wyliczenia | Pozostałe warstwy src, bezpośrednie zależności od wykrytych pakietów React, Next, Zustand i React Query |
 
 Cykle sprawdzane są w całym src, także przy importach typów. Reguły odwołują się do rozwiązanych ścieżek. Włączono także wykrywanie nierozwiązanych lokalnych importów względnych i `@/` z wyjątkami dla wybranych zasobów. Przy innych aliasach uzupełnij `quality/dependency-cruiser.cjs` i tsconfig. Nieznana nazwa katalogu może ominąć regułę kierunku. W domenie nadal trzeba przejrzeć pośrednie zależności, I/O i dostęp do globalnych API.

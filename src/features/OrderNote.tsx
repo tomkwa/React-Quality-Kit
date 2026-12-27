@@ -10,21 +10,33 @@ import { changedByOthers, editNote, problemOfNote, unsavedIn, type Draft } from 
 import { useOrder, useOrderNote, type Order } from '@/queries/orders'
 
 type Save = ReturnType<typeof useOrderNote>
+type LastRead = Order | null | undefined
+
+function stageOf(order: LastRead, save: Save) {
+  if (save.isUndecided) return 'unsure'
+  if (save.refusal?.status === 410) return 'gone'
+  if (order === null) return 'missing'
+  return order ? 'open' : 'unread'
+}
+
+const knownWithoutReading = new Set(['unsure', 'gone'])
 
 export function OrderNote({ orderId }: { orderId: string }) {
   const order = useOrder(orderId)
   const save = useOrderNote(orderId)
   const [typed, setTyped] = useState<Draft | null>(null)
-  const draft = unsavedIn(typed ?? save.unsaved, order.data?.note)
-  const isUnsure = save.isSaving || save.isUnknown
-  const isRemoved = save.refusal?.status === 410
+  const mine = typed ?? save.unsaved
+  const draft = unsavedIn(mine, order.data?.note)
+  const stage = stageOf(order.data, save)
   return (
     <main className="mx-auto grid max-w-3xl gap-6 p-6">
       <h1 className="text-xl font-semibold">Zamówienie</h1>
-      <Reading order={order} />
-      {order.data === null && <Missing isSaved={isRemoved} typed={draft?.text} />}
-      {order.data && <NoteForm order={order.data} isFresh={!order.isError} save={save} draft={draft} setDraft={setTyped} />}
-      <LeaveGuard isUnsafe={draft !== null && !isRemoved} warning={warnings[isUnsure ? 'unsure' : 'open']} />
+      {!knownWithoutReading.has(stage) && <Reading order={order} />}
+      {(stage === 'gone' || stage === 'missing') && <NoOrder reason={reasonsOfNoOrder[stage]} mine={mine} />}
+      {(stage === 'open' || stage === 'unsure') && (
+        <NoteForm order={order.data} isFresh={!order.isError} save={save} mine={mine} draft={draft} setDraft={setTyped} />
+      )}
+      <LeaveGuard isUnsafe={draft !== null && stage !== 'gone'} warning={warnings[stage === 'unsure' ? 'unsure' : 'open']} />
     </main>
   )
 }
@@ -39,64 +51,70 @@ function Reading({ order }: { order: ReturnType<typeof useOrder> }) {
   return order.isError && <LoadProblem text={order.data ? 'Nie udało się odświeżyć danych. Widzisz poprzednie.' : 'Nie udało się wczytać zamówienia.'} query={order} />
 }
 
-const removed = 'Notatka się zapisała, ale ktoś usunął potem to zamówienie.'
+const reasonsOfNoOrder = {
+  gone: 'Notatka się zapisała, ale ktoś usunął potem to zamówienie.',
+  missing: 'Nie ma takiego zamówienia. Ktoś mógł je usunąć albo adres jest niepełny.',
+}
 
-function Missing({ isSaved, typed }: { isSaved: boolean; typed: string | undefined }) {
+function NoOrder({ reason, mine }: { reason: string; mine: Draft | undefined }) {
   const id = useId()
   return (
     <>
-      <Notice tone="error">{isSaved ? removed : 'Nie ma takiego zamówienia. Ktoś mógł je usunąć albo adres jest niepełny.'}</Notice>
-      {typed && (
+      <Notice tone="error">{reason}</Notice>
+      {mine?.text && (
         <div className="grid gap-2">
-          <Label htmlFor={id}>{isSaved ? 'Treść notatki, możesz ją skopiować' : 'Twoja niezapisana notatka, możesz ją skopiować'}</Label>
-          <Textarea id={id} readOnly value={typed} />
+          <Label htmlFor={id}>Twoja notatka, możesz ją skopiować</Label>
+          <Textarea id={id} readOnly value={mine.text} />
         </div>
       )}
     </>
   )
 }
 
-type FormProps = { order: Order; isFresh: boolean; save: Save; draft: Draft | null; setDraft: (draft: Draft | null) => void }
+type FormProps = { order: LastRead; isFresh: boolean; save: Save; mine: Draft | undefined; draft: Draft | null; setDraft: (draft: Draft | null) => void }
 
-function useNoteForm({ order, save, draft, setDraft }: FormProps) {
-  const text = draft?.text ?? order.note
+function useNoteForm({ order, save, mine, draft, setDraft }: FormProps) {
+  const saved = order?.note ?? ''
+  const text = draft ? draft.text : saved
   const problem = problemOfNote(text)
-  const isLocked = save.isSaving || save.isUnknown
-  const isReady = !isLocked && draft !== null && problem === null
+  const isReady = !save.isUndecided && draft !== null && problem === null
   const change = (next: Draft | null) => {
-    save.reset()
+    save.forget()
     setDraft(next)
   }
   return {
     text,
     problem,
-    isLocked,
     canSubmit: isReady || save.isUnknown,
-    submitLabel: save.isUnknown ? 'Sprawdź i dokończ' : changedByOthers(draft, order.note) ? 'Zastąp notatkę' : 'Zapisz notatkę',
-    canDiscard: draft !== null && !isLocked,
+    submitLabel: save.isUnknown ? 'Sprawdź i dokończ' : changedByOthers(draft, saved) ? 'Zastąp notatkę' : 'Zapisz notatkę',
+    canDiscard: draft !== null && !save.isUndecided,
     discard: () => change(null),
-    type: (event: { target: { value: string } }) => change(editNote(draft, order.note, event.target.value)),
+    giveUp: () => {
+      setDraft(mine ?? null)
+      save.giveUp()
+    },
+    type: (event: { target: { value: string } }) => change(editNote(draft, saved, event.target.value)),
     submit: (event: FormEvent) => {
       event.preventDefault()
       const finish = () => setDraft(null)
       if (save.isUnknown) save.repeat(finish)
-      else if (draft && isReady) save.save({ ...draft, version: order.version }, finish)
+      else if (order && draft && isReady) save.save({ ...draft, version: order.version }, finish)
     },
   }
 }
 
 function NoteForm(props: FormProps) {
-  const { order } = props
+  const { order, save } = props
   const form = useNoteForm(props)
   const id = useId()
   return (
     <form onSubmit={form.submit} className="grid gap-4">
-      <p>{invoiceText(order)}</p>
+      {order && <p>{invoiceText(order)}</p>}
       <Label htmlFor={id}>Notatka</Label>
       <Textarea
         id={id}
         value={form.text}
-        readOnly={form.isLocked}
+        readOnly={save.isUndecided}
         aria-invalid={form.problem !== null}
         aria-describedby={`${id}-help`}
         onChange={form.type}
@@ -113,6 +131,11 @@ function NoteForm(props: FormProps) {
             Odrzuć moje zmiany
           </Button>
         )}
+        {save.isUnknown && (
+          <Button type="button" variant="outline" size="lg" onClick={form.giveUp}>
+            Porzuć próbę
+          </Button>
+        )}
         <Button type="submit" size="lg" disabled={!form.canSubmit} focusableWhenDisabled>
           {form.submitLabel}
         </Button>
@@ -127,21 +150,21 @@ const reasons: Record<number, string> = {
   412: 'Zamówienie zmieniło się w międzyczasie. Sprawdź je i zapisz ponownie.',
 }
 
-function problemOfSave({ refusal }: Save, isReplaced: boolean) {
-  if (!refusal || (isReplaced && refusal.status === 412)) return null
-  if (refusal.status === 410) return removed
-  return `Nie zapisano. ${reasons[refusal.status] ?? 'Serwer odmówił. Spróbuj ponownie.'}`
+function NoteState({ order, isFresh, save, mine, draft }: FormProps) {
+  if (save.isSaving) return <Notice tone="wait">Zapisuję notatkę…</Notice>
+  if (save.isUnknown) return <Notice tone="warn">Nie wiemy, czy notatka się zapisała. Kliknij „Sprawdź i dokończ”, nie zapisze się drugi raz. Żeby poprawić tekst, porzuć próbę.</Notice>
+  if (!order) return null
+  if (draft) return <Unsaved refusal={save.refusal} draft={draft} saved={order.note} />
+  if (!isFresh) return null
+  if (mine) return <Notice tone="good">Taka notatka jest już zapisana.</Notice>
+  return save.isSavedNow && <Saved isMine={save.sent?.text === order.note} />
 }
 
-function NoteState({ order, isFresh, save, draft }: FormProps) {
-  const isReplaced = changedByOthers(draft, order.note)
-  const problem = problemOfSave(save, isReplaced)
-  if (save.isSaving) return <Notice tone="wait">Zapisuję notatkę…</Notice>
-  if (save.isUnknown) return <Notice tone="warn">Nie wiemy, czy notatka się zapisała. Kliknij „Sprawdź i dokończ”, nie zapisze się drugi raz.</Notice>
-  if (problem) return <Notice tone="error">{problem}</Notice>
-  if (isReplaced) return <Notice tone="warn">Ktoś zmienił notatkę na: „{order.note}”. Twoja nie jest zapisana. Zastąp tamtą albo odrzuć swoją.</Notice>
-  if (draft) return <p className="text-muted-foreground">Masz niezapisane zmiany.</p>
-  return save.saved && save.sent && isFresh && <Saved isMine={save.sent.text === order.note} />
+function Unsaved({ refusal, draft, saved }: { refusal: Save['refusal']; draft: Draft; saved: string }) {
+  const theirs = changedByOthers(draft, saved) && `Ktoś zmienił notatkę na: „${saved}”. Twoja nie jest zapisana. Zastąp tamtą albo odrzuć swoją.`
+  const refused = refusal && !(theirs && refusal.status === 412) && `Nie zapisano. ${reasons[refusal.status] ?? 'Serwer odmówił. Spróbuj ponownie.'}`
+  if (!theirs && !refused) return <p className="text-muted-foreground">Masz niezapisane zmiany.</p>
+  return <Notice tone={refused ? 'error' : 'warn'}>{[refused, theirs].filter(Boolean).join(' ')}</Notice>
 }
 
 const Saved = ({ isMine }: { isMine: boolean }) => (

@@ -13,7 +13,7 @@ Applies to this application's React and TypeScript source under `src/`. Follow t
 
 ## Samples
 
-`src/features/OrderNote.tsx` changes an existing record and `src/features/Checkout.tsx` creates a new one. Their scenarios are in `e2e/`, with helpers for lost, late and refused answers in `e2e/network.ts`. They show the style and one way to number a save. Take what fits your screen and do not bend the screen to fit them.
+`src/features/OrderNote.tsx` changes an existing record and `src/features/Checkout.tsx` creates a new one. Their scenarios are in `e2e/`, with helpers for lost, late and refused answers in `e2e/network.ts`. They show the style and one way to number a save. In both, `stageOf` first decides what is known about the record, and every message and button follows from that one answer. A save whose end nobody knows has two ways out: repeat it or give it up. Take what fits your screen and do not bend the screen to fit them.
 
 A write requires the header `Idempotency-Key`: the number of one decision, the same when it is repeated. Every write under an address with an ID in it also requires `If-Match` with the version the person saw. Reads and writes return the whole record with `version`. `node quality/run.mjs contract` checks that the contract asks for them.
 
@@ -21,9 +21,9 @@ A write requires the header `Idempotency-Key`: the number of one decision, the s
 
 When the screen works, you are half way. Now be the person who wants to prove that it lies, loses text or saves twice. Go through the list in a running browser, with delayed, lost and refused answers (`page.route`). Correct the cause, not the symptom, and go through the list again after the last correction. Leave out only what the screen cannot meet, and report one line for each point: what you did, what you saw.
 
-1. An answer of the save gets lost after the server has saved. Repeat it. How many saves, under how many numbers? What did the screen claim? Then the server stays down: can the person close the dialog, leave, and save another record?
+1. An answer of the save gets lost after the server has saved. Repeat it. How many saves, under how many numbers? What did the screen claim? Then the server stays down: can the person close the dialog, leave, save another record, and after coming back give up this attempt and correct the text?
 2. Two clicks on every button that saves or opens a dialog, before the screen can change. Enter in a field.
-3. A refusal, then a correction, then a save. Is there ever "saved" next to an error? Does "saved" stay when the next change begins?
+3. A refusal, then a correction, then a save. Is there ever "saved" next to an error? Does "saved" stay when the next change begins, or come back with the next visit? Someone else changes the record after the refusal: does the person see that before they replace it?
 4. Someone else saves the same record while you type: the same field, another field, another row of a list in the form, and a change that makes your value impossible.
 5. Save something else about the same record on this screen, at the same moment and before the form. Both have to happen. A click that does nothing and says nothing is a failure too.
 6. Type, then open another record. Type, then wait for a refresh in the background.

@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import { useMutation, useMutationState, useQueryClient, type MutationState } from '@tanstack/react-query'
 import { isRefusal } from './api'
 
@@ -8,14 +9,17 @@ type Save<Content, Saved> = {
   action: string
   send: (content: Content, id: string) => Promise<Saved>
   onSaved: (saved: Saved) => Promise<void>
-  onRefused: () => Promise<void>
+  readAgain: () => Promise<void>
 }
 
 function outcomeOf<Content, Saved>({ status, error, variables, data }: Partial<Last<Content, Saved>>) {
   const refusal = isRefusal(error) ? error : null
+  const isSaving = status === 'pending'
+  const isUnknown = status === 'error' && refusal === null
   return {
-    isSaving: status === 'pending',
-    isUnknown: status === 'error' && refusal === null,
+    isSaving,
+    isUnknown,
+    isUndecided: isSaving || isUnknown,
     refusal,
     saved: data,
     sent: variables?.content,
@@ -23,32 +27,39 @@ function outcomeOf<Content, Saved>({ status, error, variables, data }: Partial<L
   }
 }
 
-export function useSave<Content, Saved>({ record, action, send, onSaved, onRefused }: Save<Content, Saved>) {
+export function useSave<Content, Saved>({ record, action, send, onSaved, readAgain }: Save<Content, Saved>) {
   const client = useQueryClient()
   const mutationKey = ['save', record, action]
   const last = useMutationState<Last<Content, Saved>>({ filters: { mutationKey, exact: true } }).at(-1)
+  const savedId = last?.status === 'success' ? last.variables?.id : undefined
+  const [savedBefore] = useState(savedId)
   const { mutate } = useMutation({
     mutationKey,
     gcTime: Infinity,
     mutationFn: ({ id, content }: Attempt<Content>) => send(content, id),
     onSuccess: onSaved,
-    onError: (failure) => (isRefusal(failure) ? onRefused() : undefined),
+    onError: (failure) => (isRefusal(failure) ? readAgain() : undefined),
   })
-  const reset = () => {
+  const forget = () => {
     const attempts = client.getMutationCache()
     for (const attempt of attempts.findAll({ mutationKey, exact: true })) if (attempt.state.status !== 'pending') attempts.remove(attempt)
   }
-  const start = (attempt: Attempt<Content>, onDone: () => void) => {
+  const start = (attempt: Attempt<Content>, onDone?: () => void) => {
     if (client.isMutating({ mutationKey, exact: true }) > 0) return
-    reset()
-    mutate(attempt, { onSuccess: onDone })
+    forget()
+    mutate(attempt, { onSuccess: () => onDone?.() })
   }
   return {
     ...outcomeOf(last ?? {}),
-    save: (content: Content, onDone: () => void) => start({ id: crypto.randomUUID(), content }, onDone),
-    repeat: (onDone: () => void) => {
+    isSavedNow: savedId !== undefined && savedId !== savedBefore,
+    save: (content: Content, onDone?: () => void) => start({ id: crypto.randomUUID(), content }, onDone),
+    repeat: (onDone?: () => void) => {
       if (last?.variables) start(last.variables, onDone)
     },
-    reset,
+    forget,
+    giveUp: () => {
+      forget()
+      readAgain().catch(reportError)
+    },
   }
 }

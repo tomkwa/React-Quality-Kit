@@ -21,7 +21,9 @@ module.exports = {
       { path: '^src/(queries|stores|integrations)/' },
       { path: '^src/(components|hooks)/' },
     ),
-    rule('network-only-through-api', { path: '^src/', pathNot: '^src/(queries/api|integrations/fetchInTime(\\.test)?)\\.ts$' }, { path: '^src/integrations/fetchInTime|(^|/)openapi-fetch(/|$)' }),
+    rule('integrations-know-no-queries', { path: '^src/integrations/' }, { path: '^src/(queries|stores)/' }),
+    rule('network-only-through-api', { path: '^src/', pathNot: '^src/(queries/api|integrations/fetchInTime(\\.test)?)\\.ts$' }, { path: '^src/integrations/fetchInTime' }),
+    rule('one-api-client', { path: '^src/', pathNot: '^src/queries/api\\.ts$' }, { path: '(^|/)openapi-fetch(/|$)' }),
     rule('no-fake-api-in-the-app', { path: '^src/' }, { path: '^(mock|e2e)/' }),
     rule(
       'local-imports-resolve',

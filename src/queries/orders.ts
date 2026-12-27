@@ -42,7 +42,7 @@ function useOrderSave<Content>(orderId: string, action: string, send: (content: 
     action,
     send,
     onSaved: (saved: Order) => show(client, saved),
-    onRefused: () => client.invalidateQueries(orderQuery(orderId)),
+    readAgain: () => client.invalidateQueries(orderQuery(orderId)),
   })
 }
 
