@@ -153,6 +153,18 @@ test('parameters of the whole address count too', () => {
   assert.equal(eased('GET', url('/boxes/a'), undefined)[0], 200)
 })
 
+test('a save under an address that asks for more on every request works like any other', () => {
+  const parameters = [
+    { name: 'X-Shop', in: 'header', required: true, schema: { type: 'string' } },
+    { name: 'year', in: 'query', required: true, schema: { type: 'string' } },
+  ]
+  const api = counting({ '/boxes/{id}': { parameters, get: { responses }, put: { responses } } })
+  const save = (headers: object) => api('PUT', url('/boxes/a?year=2026'), {}, '', { 'if-match': '"0.0"', 'idempotency-key': '1', ...headers })
+  assert.equal(save({})[0], 400)
+  assert.deepEqual(save({ 'x-shop': 'a' }), [200, { total: 2, version: '1.0' }])
+  assert.deepEqual(save({ 'x-shop': 'a' }), [200, { total: 2, version: '1.0' }])
+})
+
 test('a small and a capital letter are two parameters, except in headers', () => {
   const parameters = ['q', 'Q'].map((name) => ({ name, in: 'query', required: true, schema: { type: 'string' } }))
   const api = counting({ '/boxes/{id}': { get: { responses, parameters } } })

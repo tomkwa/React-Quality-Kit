@@ -1,11 +1,11 @@
 import { queryOptions, skipToken, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
 import type { Draft } from '@/domain/note'
 import { answer, api, ApiError } from './api'
-import type { components, paths } from './api.gen'
+import type { components } from './api.gen'
 import { useSave } from './useSave'
 
 export type Order = components['schemas']['Order']
-type NewOrder = paths['/orders']['post']['requestBody']['content']['application/json']
+type NewOrder = { amountCents: number; discountPct: number; dueCents: number }
 type Price = { amountCents: number | null; discountPct: number }
 
 const missingAsNull = (error: unknown) => {
@@ -13,11 +13,10 @@ const missingAsNull = (error: unknown) => {
   throw error
 }
 
-const orderQuery = (orderId: string) =>
-  queryOptions({
-    queryKey: ['order', orderId],
-    queryFn: ({ signal }) => answer(api.GET('/orders/{orderId}', { params: { path: { orderId } }, signal })).catch(missingAsNull),
-  })
+const readOrder = (orderId: string, signal?: AbortSignal) =>
+  answer(api.GET('/orders/{orderId}', { params: { path: { orderId } }, signal: signal ?? null })).catch(missingAsNull)
+
+const orderQuery = (orderId: string) => queryOptions({ queryKey: ['order', orderId], queryFn: ({ signal }) => readOrder(orderId, signal) })
 
 export const useOrder = (orderId: string) => useQuery(orderQuery(orderId))
 
@@ -35,28 +34,44 @@ async function show(client: QueryClient, saved: Order) {
   client.setQueryData(queryKey, saved)
 }
 
-function useOrderSave<Content>(orderId: string, action: string, send: (content: Content, id: string) => Promise<Order>) {
+type OrderSave<Content> = {
+  action: string
+  send: (content: Content, id: string) => Promise<Order>
+  isIn: (order: Order, content: Content) => boolean
+}
+
+function useOrderSave<Content>(orderId: string, { action, send, isIn }: OrderSave<Content>) {
   const client = useQueryClient()
   return useSave({
     record: orderId,
     action,
     send,
-    onSaved: (saved: Order) => show(client, saved),
+    findSaved: async (content) => {
+      const order = await readOrder(orderId)
+      return order && isIn(order, content) ? order : null
+    },
+    onSaved: (saved) => show(client, saved),
     onRefused: () => client.invalidateQueries(orderQuery(orderId)),
   })
 }
 
 export const useNewOrder = (orderId: string) =>
-  useOrderSave(orderId, 'new', (order: Omit<NewOrder, 'orderId'>, id) =>
-    answer(api.POST('/orders', { params: { header: { 'Idempotency-Key': id } }, body: { ...order, orderId } })),
-  )
+  useOrderSave(orderId, {
+    action: 'new',
+    send: ({ amountCents, discountPct }: NewOrder, id) =>
+      answer(api.POST('/orders', { params: { header: { 'Idempotency-Key': id } }, body: { orderId, amountCents, discountPct } })),
+    isIn: ({ amountCents }, { dueCents }) => amountCents === dueCents,
+  })
 
 export const useOrderNote = (orderId: string) =>
-  useOrderSave(orderId, 'note', ({ text, version }: Draft & { version: string }, id) =>
-    answer(
-      api.PUT('/orders/{orderId}/note', {
-        params: { path: { orderId }, header: { 'Idempotency-Key': id, 'If-Match': `"${version}"` } },
-        body: { note: text },
-      }),
-    ),
-  )
+  useOrderSave(orderId, {
+    action: 'note',
+    send: ({ text, version }: Draft & { version: string }, id) =>
+      answer(
+        api.PUT('/orders/{orderId}/note', {
+          params: { path: { orderId }, header: { 'Idempotency-Key': id, 'If-Match': `"${version}"` } },
+          body: { note: text },
+        }),
+      ),
+    isIn: ({ note }, { text }) => note === text,
+  })

@@ -39,6 +39,10 @@ export const loseAnswer = async (route: Route) => {
   await route.abort()
 }
 
+// Only reading fails. A save goes on as it would.
+export const breakReads = (page: Page, orderId: string, status: number) =>
+  page.route(`**/api/orders/${orderId}`, (route) => (route.request().method() === 'GET' ? refuse(status, 'BROKEN')(route) : route.fallback()))
+
 // Holds an answer back until the scenario lets it go, however late the request comes.
 export function gate() {
   let open = () => {}

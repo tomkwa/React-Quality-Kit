@@ -87,14 +87,17 @@ export function createApi<State>(contract: any, createState: () => State, answer
     if (!isValid(found, query, headers, body)) return [400, { error: 'INVALID_REQUEST' }]
     const { path, operation, params } = found
     const versionOf = (document: string) => `${session.accepted.get(document) ?? 0}.0`
-    const run = (state: State) => answer(`${method} ${path}`, { params, query, body, state, versionOf })
-
-    if (method === 'GET' || operation['x-writes-nothing']) {
-      const data = run(structuredClone(session.state))
-      return data && typeof data === 'object' ? checked(found, data, versionOf(path.includes('{') ? documentOf(found, body) : '')) : [404, { error: 'NOT_FOUND' }]
+    const show = (place: Found, asked: unknown): Answer => {
+      const data = answer(`${place.keys[2]!.toUpperCase()} ${place.path}`, { params: place.params, query, body: asked, state: structuredClone(session.state), versionOf })
+      return data && typeof data === 'object' ? checked(place, data, versionOf(place.path.includes('{') ? documentOf(place, asked) : '')) : [404, { error: 'NOT_FOUND' }]
     }
+    if (method === 'GET' || operation['x-writes-nothing']) return show(found, body)
 
-    const read = (document: string) => respond('GET', new URL(document, url), undefined, name)
+    // The request of the write has been checked above. Reading its document is not another request.
+    const read = (document: string): Answer => {
+      const place = find('GET', document)
+      return place ? show(place, undefined) : [404, { error: 'NOT_FOUND' }]
+    }
     const readSaved = (document: string): Answer => {
       const now = read(document)
       return now[0] === 404 ? [410, { error: 'GONE' }] : now
@@ -110,7 +113,7 @@ export function createApi<State>(contract: any, createState: () => State, answer
       if (headers['if-match'] !== `"${versionOf(document)}"`) return [412, { error: 'CHANGED' }]
     }
     const state = structuredClone(session.state)
-    const refusal = run(state)
+    const refusal = answer(`${method} ${path}`, { params, query, body, state, versionOf })
     if (typeof refusal === 'string') return [409, { error: refusal }]
     if (!isDeepStrictEqual(state, session.state)) session.accepted.set(document, (session.accepted.get(document) ?? 0) + 1)
     session.state = state
