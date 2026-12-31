@@ -2,13 +2,14 @@ import { StrictMode } from 'react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { createRouter, RouterProvider, stringifySearchWith } from '@tanstack/react-router'
 import { createRoot } from 'react-dom/client'
+import type { OrderFilter } from './domain/orderFilter'
 import { ScreenProblem, ScreenWait } from './components/ScreenState'
 import './index.css'
 import { routeTree } from './routeTree.gen'
 
 const client = new QueryClient({
   defaultOptions: {
-    queries: { networkMode: 'always', retry: false, staleTime: 30_000, gcTime: 30 * 60_000, refetchOnWindowFocus: 'always' },
+    queries: { networkMode: 'always', retry: false, staleTime: 30_000, gcTime: 30 * 60_000 },
     mutations: { networkMode: 'always' },
   },
 })
@@ -27,6 +28,9 @@ const router = createRouter({
 })
 
 declare module '@tanstack/react-router' {
+  interface HistoryState {
+    listFilter?: OrderFilter
+  }
   interface Register {
     router: typeof router
   }

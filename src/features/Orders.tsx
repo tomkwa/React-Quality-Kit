@@ -6,9 +6,9 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { invoiceNames } from '@/domain/invoice'
 import { money } from '@/domain/money'
-import { filterOf, type OrderFilter } from '@/domain/orderFilter'
+import { filterOf, longestSearch, type OrderFilter } from '@/domain/orderFilter'
 import { useCameFrom } from '@/integrations/useCameFrom'
-import { focusWhenFree, useRows } from '@/integrations/useRows'
+import { useRows } from '@/integrations/useRows'
 import { useOrders, type OrderRow } from '@/queries/orders'
 
 type Query = ReturnType<typeof useOrders>
@@ -17,10 +17,13 @@ export function Orders({ filter }: { filter: OrderFilter }) {
   const orders = useOrders(filter)
   return (
     <main className="mx-auto flex h-[calc(100dvh-var(--header))] max-w-5xl flex-col gap-4 px-6 pt-6">
-      <h1 className="text-xl font-semibold">Zamówienia</h1>
+      <div className="flex min-h-7 items-center justify-between gap-4">
+        <h1 className="text-xl font-semibold">Zamówienia</h1>
+        {(orders.isPending || orders.isPlaceholderData) && <Notice tone="wait">Szukam…</Notice>}
+      </div>
       <Filters filter={filter} />
-      <Reading orders={orders} />
-      {orders.data && <Rows key={JSON.stringify(filter)} rows={orders.data} orders={orders} />}
+      <Result orders={orders} />
+      {orders.data && <Rows key={JSON.stringify(filter)} filter={filter} rows={orders.data} orders={orders} />}
     </main>
   )
 }
@@ -41,6 +44,7 @@ function Filters({ filter }: { filter: OrderFilter }) {
           type="search"
           value={text}
           autoComplete="off"
+          maxLength={longestSearch}
           placeholder="Numer albo słowo z notatki"
           onChange={(event) => {
             setText(event.target.value)
@@ -68,16 +72,15 @@ function Filters({ filter }: { filter: OrderFilter }) {
   )
 }
 
-function Reading({ orders }: { orders: Query }) {
-  if (orders.isPending || orders.isPlaceholderData) return <Notice tone="wait">Szukam…</Notice>
+function Result({ orders }: { orders: Query }) {
   if (orders.isFetchNextPageError) return <LoadProblem text="Nie udało się wczytać dalszych zamówień." query={{ isFetching: orders.isFetching, refetch: orders.fetchNextPage }} />
   if (orders.isError) return <LoadProblem text={orders.data ? 'Nie udało się odświeżyć listy. Widzisz poprzednią.' : 'Nie udało się wczytać zamówień.'} query={orders} />
-  return orders.data.length === 0 && <p className="text-muted-foreground">Nie ma takich zamówień.</p>
+  return orders.data?.length === 0 && !orders.isPlaceholderData && <p className="text-muted-foreground">Nie ma takich zamówień.</p>
 }
 
-function Rows({ rows, orders }: { rows: OrderRow[]; orders: Query }) {
+function Rows({ filter, rows, orders }: { filter: OrderFilter; rows: OrderRow[]; orders: Query }) {
   const cameFrom = useCameFrom()
-  const { setFrame, visible, height } = useRows({
+  const { setFrame, visible, firstInView, height } = useRows({
     id: 'orders',
     count: rows.length,
     rowHeight: 56,
@@ -100,7 +103,16 @@ function Rows({ rows, orders }: { rows: OrderRow[]; orders: Query }) {
                 className="absolute inset-x-0 top-0 h-14 border-b"
                 style={{ transform: `translateY(${start}px)` }}
               >
-                <Row row={row} isLastOpened={cameFrom === `/orders/${encodeURIComponent(row.orderId)}`} />
+                <Link
+                  to="/orders/$orderId"
+                  params={{ orderId: row.orderId }}
+                  state={{ listFilter: filter }}
+                  tabIndex={index < firstInView ? -1 : undefined}
+                  data-last-opened={cameFrom === `/orders/${encodeURIComponent(row.orderId)}` || undefined}
+                  className={rowLook}
+                >
+                  <Cells row={row} />
+                </Link>
               </li>
             )
           )
@@ -110,16 +122,14 @@ function Rows({ rows, orders }: { rows: OrderRow[]; orders: Query }) {
   )
 }
 
-const Row = ({ row, isLastOpened }: { row: OrderRow; isLastOpened: boolean }) => (
-  <Link
-    to="/orders/$orderId"
-    params={{ orderId: row.orderId }}
-    ref={isLastOpened ? focusWhenFree : undefined}
-    className="grid h-full grid-cols-[10rem_8rem_8rem_1fr] items-center gap-4 px-3 outline-none hover:bg-muted focus:bg-muted focus-visible:inset-ring-2 focus-visible:inset-ring-ring"
-  >
+const rowLook =
+  'grid h-full grid-cols-[minmax(0,1fr)_6rem_7rem] items-center gap-4 px-3 outline-none hover:bg-muted focus:bg-muted focus-visible:inset-ring-2 focus-visible:inset-ring-ring sm:grid-cols-[10rem_8rem_8rem_minmax(0,1fr)]'
+
+const Cells = ({ row }: { row: OrderRow }) => (
+  <>
     <span className="truncate font-medium">{row.orderId}</span>
     <span className="text-right tabular-nums">{money(row.amountCents)}</span>
     <span>{invoiceNames[row.invoice]}</span>
-    <span className="truncate text-muted-foreground">{row.note}</span>
-  </Link>
+    <span className="truncate text-muted-foreground max-sm:hidden">{row.note}</span>
+  </>
 )

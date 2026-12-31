@@ -8,6 +8,7 @@ import {
   useQueryClient,
   type InfiniteData,
   type QueryClient,
+  type QueryKey,
 } from '@tanstack/react-query'
 import type { Draft } from '@/domain/note'
 import type { OrderFilter } from '@/domain/orderFilter'
@@ -32,7 +33,7 @@ const readOrder = (orderId: string, signal?: AbortSignal) =>
 const fromHoverToClick = 5_000
 
 const orderQuery = (orderId: string) =>
-  queryOptions({ queryKey: ['order', orderId], queryFn: ({ signal }) => readOrder(orderId, signal), staleTime: fromHoverToClick })
+  queryOptions({ queryKey: ['order', orderId], queryFn: ({ signal }) => readOrder(orderId, signal), staleTime: fromHoverToClick, refetchOnWindowFocus: 'always' })
 
 export const useOrder = (orderId: string) => useQuery(orderQuery(orderId))
 
@@ -49,7 +50,6 @@ const orderListQuery = ({ q, invoice }: OrderFilter) =>
       answer(api.GET('/orders', { params: { query: { ...(q && { q }), ...(invoice && { invoice }), ...(pageParam && { after: pageParam }) } }, signal })),
     initialPageParam: '',
     getNextPageParam: ({ next }) => next,
-    refetchOnWindowFocus: true,
   })
 
 const rowsOf = ({ pages }: OrderLists) => pages.flatMap(({ orders }) => orders)
@@ -60,11 +60,15 @@ export function prepareOrders(client: QueryClient, filter: OrderFilter) {
   client.prefetchInfiniteQuery(orderListQuery(filter)).catch(reportError)
 }
 
-export const useListedOrder = (orderId: string) =>
-  useQueryClient()
+export function useListedOrder(orderId: string) {
+  const client = useQueryClient()
+  const readAt = (queryKey: QueryKey) => client.getQueryState(queryKey)?.dataUpdatedAt ?? 0
+  return client
     .getQueriesData<OrderLists>(lists)
+    .sort(([one], [other]) => readAt(other) - readAt(one))
     .flatMap(([, list]) => (list ? rowsOf(list) : []))
     .find((row) => row.orderId === orderId)
+}
 
 export const useQuote = ({ amountCents, discountPct }: Price, isNeeded: boolean) =>
   useQuery({

@@ -10,9 +10,11 @@ Ma działać jak program na komputerze: klik od razu coś pokazuje, powrót jest
 | `loader` | Zaczyna te same zapytania, które potem czyta ekran. Nie czeka na nie | `prepareOrder` w `src/queries/orders.ts` |
 | Klik | Ekran zmienia się od razu. Dane z pamięci są gotowe, a jeśli jeszcze jadą, widać to, co wie lista | `useListedOrder` |
 | Odpowiedź | Ekran uzupełnia się na miejscu, menu się nie rusza | `src/components/Shell.tsx` |
-| Powrót | Ta sama lista, filtr, miejsce i zaznaczony wiersz, bez pytania serwera o zgodę | `BackToList`, `useRows` |
+| Powrót | Ta sama lista, filtr, miejsce i zaznaczony wiersz, bez czekania na serwer | `BackToList`, `useRows` |
 
 Loader, który zwraca obietnicę, zatrzymuje klik do odpowiedzi serwera. Dlatego `prepare…` niczego nie zwraca.
+
+Na iPadzie nie ma najechania, więc zapytanie startuje w chwili dotknięcia. Ceną jest jedno zbędne zapytanie, gdy ktoś zaczyna w tym miejscu przewijać listę. Ekran nowego zamówienia nie pyta przy najechaniu (`preload` w jego loaderze), bo pod nowym numerem niczego jeszcze nie ma.
 
 ## 2. Pamięć danych
 
@@ -25,16 +27,18 @@ Dwie liczby robią różne rzeczy. `gcTime` mówi, jak długo dane zostają w pa
 | Cena, limit, stan magazynu, czyli liczba, na podstawie której człowiek decyduje | 0 | Zawsze pytamy, zanim przycisk się włączy |
 
 - Nieużywane dane zostają 30 minut.
-- Powrót do okna przeglądarki zawsze sprawdza otwarty dokument. Listę sprawdza dopiero po 30 s, bo odświeżenie pobiera od nowa wszystkie jej wczytane strony.
+- Powrót do okna przeglądarki zawsze sprawdza otwarty dokument (`refetchOnWindowFocus: 'always'` w jego zapytaniu). Listę sprawdza dopiero po 30 s, bo odświeżenie pobiera od nowa wszystkie jej wczytane strony.
 - Lista i szczegóły to dwa odczyty. Gdy ktoś inny zmieni dokument, przez chwilę mogą się różnić. Zapis pilnuje wtedy wersji i odmówi.
 - **Po zapisie** jedna funkcja (`show`) przerywa odczyty w drodze, wpisuje wynik do dokumentu i do każdej listy, a potem unieważnia listy bez czekania. Człowiek widzi swoją zmianę na liście, zanim serwer ją odświeży.
 
 ## 3. Lista
 
 - Filtr jest w adresie. `validateSearch` zwraca **każdy** klucz, także jako `undefined`. Klucz, którego nie zwróci, zostaje w adresie w surowej postaci i wraca do ekranu.
-- Zmiana filtra nie czyści ekranu: poprzednie wiersze bledną, a obok jest „Szukam…”.
+- Pole szukania ma własny tekst, żeby pisanie nie czekało na adres. Link, który prowadzi na tę samą listę, musi więc zachować filtr, jak `search={filterOf}` w menu.
+- Zmiana filtra nie czyści ekranu: poprzednie wiersze bledną, a obok tytułu jest „Szukam…”. Lista się przy tym nie przesuwa.
 - Strony listy idą po znaczniku ostatniego wiersza, nie po numerze. Nowy rekord na górze niczego wtedy nie przesuwa ani nie powtarza.
 - `useRows` rysuje tylko widoczne wiersze, prosi o następną stronę na 25 wierszy przed końcem i pamięta miejsce. Wiersze mają stałą wysokość.
+- Wiersz zostawia w historii ślad `listFilter`. Dzięki niemu „Wróć do listy” cofa o jeden krok tylko wtedy, gdy ten krok naprawdę prowadzi na listę. Bez śladu jest zwykłym linkiem.
 - Strzałki chodzą po wierszach, Enter otwiera, Esc wraca. Esc w otwartym oknie zamyka tylko okno.
 - Szukanie w przeglądarce (Ctrl+F) nie widzi wierszy, których nie narysowano, więc długa lista potrzebuje własnego szukania.
 

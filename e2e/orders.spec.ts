@@ -1,8 +1,9 @@
-import type { Page, Route } from '@playwright/test'
+import type { Page } from '@playwright/test'
 import { breakReads, comeBack, gate, newOrder, refuse, someoneNotes } from './network.ts'
 import { expect, test } from './test.ts'
 
 const lists = /\/api\/orders(\?|$)/
+const details = /\/api\/orders\/ZAM-/
 const search = (page: Page) => page.getByLabel('Szukaj')
 const row = (page: Page, orderId: string) => page.getByRole('link', { name: new RegExp(`^${orderId}`) })
 const rows = (page: Page) => page.getByRole('list', { name: 'Zamówienia' }).getByRole('link')
@@ -16,15 +17,25 @@ async function open(page: Page, address = '/orders') {
   await expect(rows(page).first()).toBeVisible()
 }
 
-// Counts what is read, and can hold every answer back.
-async function watchReads(page: Page, address: RegExp | string, handler: (route: Route) => Promise<unknown> = (route) => route.continue()) {
+// Every read that leaves the page counts, also one that a scenario holds back or refuses.
+function countReads(page: Page, address: RegExp) {
   const reads: string[] = []
-  await page.route(address, async (route) => {
-    if (route.request().method() !== 'GET') return route.fallback()
-    reads.push(new URL(route.request().url()).pathname + new URL(route.request().url()).search)
-    await handler(route)
+  page.on('request', (request) => {
+    const { pathname, search } = new URL(request.url())
+    if (request.method() === 'GET' && address.test(pathname + search)) reads.push(pathname + search)
   })
   return reads
+}
+
+// From now on the server says nothing until the scenario lets it.
+async function holdReads(page: Page, address: RegExp | string) {
+  const answer = gate()
+  await page.route(address, async (route) => {
+    if (route.request().method() !== 'GET') return route.fallback()
+    await answer.opened
+    await route.continue().catch(() => {})
+  })
+  return answer.open
 }
 
 test('LIST-01 lista pokazuje najnowsze, a filtr zostaje w adresie także po odświeżeniu strony', async ({ page }) => {
@@ -56,22 +67,23 @@ test('LIST-02 spóźniona odpowiedź na krótsze słowo nie zastępuje nowszej',
 
 test('LIST-03 w trakcie szukania widać poprzednią listę i napis, że szukam', async ({ page }) => {
   await open(page)
-  const answer = gate()
-  await watchReads(page, lists, async (route) => {
-    await answer.opened
-    await route.continue()
-  })
+  const top = async () => (await rows(page).first().boundingBox())?.y
+  const before = await top()
+  const answer = await holdReads(page, lists)
   await search(page).fill('0987')
   await expect(page.getByText('Szukam…')).toBeVisible()
   await expect(rows(page).first()).toContainText('ZAM-1000')
-  answer.open()
+  expect(await top()).toBe(before)
+  answer()
   await expect(rows(page)).toHaveText([/^ZAM-0987/])
   await expect(page.getByText('Szukam…')).toHaveCount(0)
 })
 
 test('LIST-04 tysiąc zamówień: następna strona przychodzi przed końcem, a na ekranie jest tylko kilkadziesiąt wierszy', async ({ page }) => {
-  const reads = await watchReads(page, lists)
+  const reads = countReads(page, lists)
   await open(page)
+  await page.waitForTimeout(300)
+  expect(reads).toHaveLength(1)
   await scrollTo(page, 56 * 20)
   await expect(row(page, 'ZAM-0975')).toBeVisible()
   await expect.poll(() => reads.length).toBe(2)
@@ -131,7 +143,7 @@ test('LIST-08 powrót: ten sam filtr, to samo miejsce i zaznaczony wiersz, zanim
   const from = await place(page)
   await row(page, 'ZAM-0968').click()
   await expect(note(page)).toBeVisible()
-  await watchReads(page, '**/api/**', () => new Promise(() => {}))
+  await holdReads(page, '**/api/**')
   await back(page).click()
   await expect(row(page, 'ZAM-0968')).toBeFocused()
   await expect(search(page)).toHaveValue('zam')
@@ -186,7 +198,7 @@ test('LIST-12 zapisana notatka jest na liście od razu po powrocie, zanim serwer
   await note(page).fill('Oddzwonić w piątek')
   await page.getByRole('button', { name: 'Zapisz notatkę' }).click()
   await expect(page.getByText('Zapisano notatkę.')).toBeVisible()
-  await watchReads(page, lists, () => new Promise(() => {}))
+  await holdReads(page, lists)
   await back(page).click()
   await expect(row(page, 'ZAM-0999')).toContainText('Oddzwonić w piątek')
 })
@@ -209,26 +221,132 @@ test('LIST-14 menu z listy zostawia filtr, który widać w polu', async ({ page 
   await expect(rows(page)).toHaveText([/^ZAM-0987/])
 })
 
+test('LIST-15 powrót prowadzi na tę samą listę, także po „Wstecz” z innego ekranu', async ({ page }) => {
+  await open(page, '/orders?q=zam')
+  await scrollTo(page, 56 * 30)
+  const from = await place(page)
+  await row(page, 'ZAM-0968').click()
+  await expect(note(page)).toBeVisible()
+  await page.getByRole('link', { name: 'Nowe zamówienie' }).click()
+  await expect(page.getByLabel('Cena (zł)')).toBeVisible()
+  await page.goBack()
+  await expect(note(page)).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(page).toHaveURL('/orders?q=zam')
+  await expect(row(page, 'ZAM-0968')).toBeInViewport()
+  expect(await place(page)).toBe(from)
+})
+
+test('LIST-16 zamówienie otwarte spoza listy też wraca na listę, a nie na poprzedni ekran', async ({ page }) => {
+  await page.goto('/')
+  await page.getByLabel('Cena (zł)').fill('100')
+  await page.getByRole('button', { name: 'Zamów' }).click()
+  await page.getByRole('link', { name: 'Zobacz zamówienie' }).click()
+  await page.getByRole('link', { name: 'Zamówienia', exact: true }).click()
+  await expect(rows(page).first()).toBeVisible()
+  await page.goBack()
+  await back(page).click()
+  await expect(page).toHaveURL('/orders')
+  await expect(rows(page).first()).toBeVisible()
+})
+
+test('LIST-17 „Zapisano” nie czeka na odświeżenie listy', async ({ page }) => {
+  await open(page)
+  await row(page, 'ZAM-0999').click()
+  await holdReads(page, lists)
+  await note(page).fill('Oddzwonić')
+  await page.getByRole('button', { name: 'Zapisz notatkę' }).click()
+  await expect(page.getByText('Zapisano notatkę.')).toBeVisible()
+})
+
+test('LIST-18 lista czytana przed zapisem, a dostarczona po nim, nie cofa zmiany', async ({ page, isMobile }) => {
+  test.skip(isMobile, 'iPad nie ma najechania')
+  await page.clock.install()
+  await open(page)
+  await row(page, 'ZAM-0999').click()
+  await expect(note(page)).toBeEditable()
+  await page.clock.fastForward('00:31')
+  const late = gate()
+  let isRead = false
+  await page.route(lists, async (route) => {
+    const old = await route.fetch()
+    isRead = true
+    await late.opened
+    await route.fulfill({ response: old }).catch(() => {})
+  })
+  await back(page).hover()
+  await page.clock.fastForward(100)
+  await expect.poll(() => isRead).toBe(true)
+  await note(page).fill('Oddzwonić')
+  await page.getByRole('button', { name: 'Zapisz notatkę' }).click()
+  await expect(page.getByText('Zapisano notatkę.')).toBeVisible()
+  late.open()
+  await page.waitForTimeout(300)
+  await page.unroute(lists)
+  await holdReads(page, lists)
+  await back(page).click()
+  await expect(row(page, 'ZAM-0999')).toContainText('Oddzwonić')
+})
+
+test('LIST-19 klawiatura działa na tym, co widać: Tab, strzałka po przewinięciu i wybór faktury', async ({ page, isMobile }) => {
+  test.skip(isMobile, 'klawiatura jest przy komputerze')
+  await open(page)
+  await row(page, 'ZAM-0998').click()
+  await expect(note(page)).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(row(page, 'ZAM-0998')).toBeFocused()
+  await expect(async () => {
+    await scrollTo(page, 56 * 34)
+    await expect(row(page, 'ZAM-0966')).toBeInViewport({ timeout: 200 })
+  }).toPass()
+  await expect(row(page, 'ZAM-0998')).toHaveCount(0)
+  await scrollTo(page, 56 * 10)
+  await expect(row(page, 'ZAM-0990')).toBeInViewport()
+  await page.keyboard.press('ArrowDown')
+  await expect(row(page, 'ZAM-0990')).toBeFocused()
+  expect(await place(page)).toBe(56 * 10)
+  await scrollTo(page, 56 * 30)
+  await page.getByLabel('Faktura').focus()
+  await page.keyboard.press('Tab')
+  await expect(row(page, 'ZAM-0970')).toBeFocused()
+  expect(await place(page)).toBe(56 * 30)
+  const isTaken = await page.getByLabel('Faktura').evaluate((select) => !select.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true, cancelable: true })))
+  expect(isTaken).toBe(false)
+})
+
+test('LIST-20 wąskie okno: wiersz mieści się bez przewijania w bok', async ({ page }) => {
+  await page.setViewportSize({ width: 430, height: 900 })
+  await open(page)
+  const list = page.locator('[data-scroll-restoration-id]')
+  expect(await list.evaluate((element) => element.scrollWidth - element.clientWidth)).toBe(0)
+})
+
 test('FAST-01 najechanie wczytuje szczegóły, więc kliknięcie pokazuje je bez czekania i bez drugiego pytania', async ({ page, isMobile }) => {
   test.skip(isMobile, 'iPad nie ma najechania')
   await open(page)
-  const reads = await watchReads(page, '**/api/orders/ZAM-*')
+  const reads = countReads(page, details)
   const answer = page.waitForResponse('**/api/orders/ZAM-0995')
   await row(page, 'ZAM-0995').hover()
   await (await answer).finished()
   await page.route('**/api/**', () => {})
   await row(page, 'ZAM-0995').click()
   await expect(note(page)).toBeEditable()
+  await page.waitForTimeout(200)
   expect(reads).toEqual(['/api/orders/ZAM-0995'])
+  const listReads = countReads(page, lists)
+  await back(page).hover()
+  await page.waitForTimeout(200)
+  expect(listReads).toEqual([])
 })
 
 test('FAST-02 szybki przejazd myszą po liście nic nie wczytuje', async ({ page, isMobile }) => {
   test.skip(isMobile, 'iPad nie ma najechania')
   await open(page)
-  const reads = await watchReads(page, '**/api/orders/ZAM-*')
-  await rows(page).evaluateAll((links) => {
-    for (const link of links) {
+  const reads = countReads(page, details)
+  await rows(page).evaluateAll(async (links) => {
+    for (const link of links.slice(0, 12)) {
       link.dispatchEvent(new MouseEvent('mouseover', { bubbles: true }))
+      await new Promise((resolve) => setTimeout(resolve, 15))
       link.dispatchEvent(new MouseEvent('mouseout', { bubbles: true }))
     }
   })
@@ -239,24 +357,20 @@ test('FAST-02 szybki przejazd myszą po liście nic nie wczytuje', async ({ page
 test('FAST-03 dotknięcie palcem zaczyna wczytywać, zanim palec się podniesie', async ({ page, isMobile }) => {
   test.skip(!isMobile, 'tylko ekran dotykowy')
   await open(page)
-  const reads = await watchReads(page, '**/api/orders/ZAM-*')
+  const reads = countReads(page, details)
   await row(page, 'ZAM-0995').dispatchEvent('touchstart')
   await expect.poll(() => reads).toEqual(['/api/orders/ZAM-0995'])
 })
 
 test('FAST-04 wolny serwer: kliknięcie od razu pokazuje to, co wie lista, a menu zostaje', async ({ page }) => {
   await open(page)
-  const answer = gate()
-  await page.route('**/api/orders/ZAM-*', async (route) => {
-    await answer.opened
-    await route.continue()
-  })
+  const answer = await holdReads(page, details)
   await row(page, 'ZAM-0998').click()
-  await expect(page.getByText(/^Faktur/)).toBeVisible()
+  await expect(page.getByText('Fakturę na 702,43 zł wystawimy za chwilę.')).toBeVisible()
   await expect(page.getByText('Wczytuję…')).toBeVisible()
   await expect(page.getByRole('navigation', { name: 'Menu' })).toBeVisible()
   await expect(note(page)).toHaveCount(0)
-  answer.open()
+  answer()
   await expect(note(page)).toBeEditable()
 })
 
@@ -278,28 +392,31 @@ test('FAST-06 ponowne otwarcie pokazuje pamięć od razu, a cudzą zmianę chwil
   await back(page).click()
   await someoneNotes(page.request, 'ZAM-0994', 'Od Ani')
   await page.clock.fastForward('00:06')
-  const answer = gate()
-  await page.route('**/api/orders/ZAM-0994', async (route) => {
-    await answer.opened
-    await route.continue()
-  })
+  const answer = await holdReads(page, details)
   await row(page, 'ZAM-0994').click()
   await expect(note(page)).toHaveValue('Odbiór osobisty')
-  answer.open()
+  answer()
   await expect(note(page)).toHaveValue('Od Ani')
 })
 
 test('FAST-07 nowa wersja aplikacji na serwerze: brakujący kawałek kodu wczytuje się po cichym odświeżeniu', async ({ page }) => {
+  let missing = 0
   let isOld = true
-  await page.route(/orders\.\$orderId\.tsx\?.*split/, (route) => (isOld ? route.fulfill({ status: 404 }) : route.continue()))
+  await page.route(/orders\.\$orderId\.tsx\?.*split/, (route) => {
+    if (!isOld) return route.continue()
+    missing += 1
+    return route.fulfill({ status: 404 })
+  })
   await open(page)
   await page.route('**/orders/ZAM-0997', (route) => {
-    isOld = false
-    return route.continue()
+    if (route.request().isNavigationRequest()) isOld = false
+    return route.fallback()
   })
   await row(page, 'ZAM-0997').click()
   await expect(note(page)).toBeVisible()
   await expect(page).toHaveURL('/orders/ZAM-0997')
+  expect(missing).toBeGreaterThan(0)
+  expect(isOld).toBe(false)
 })
 
 test('FAST-08 ekran, którego kodu nie da się pobrać, mówi to, a menu nadal działa', async ({ page }) => {
