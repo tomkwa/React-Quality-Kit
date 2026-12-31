@@ -2,7 +2,6 @@ import { StrictMode } from 'react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { createRouter, RouterProvider, stringifySearchWith } from '@tanstack/react-router'
 import { createRoot } from 'react-dom/client'
-import type { OrderFilter } from './domain/orderFilter'
 import { ScreenProblem, ScreenWait } from './components/ScreenState'
 import './index.css'
 import { routeTree } from './routeTree.gen'
@@ -29,7 +28,7 @@ const router = createRouter({
 
 declare module '@tanstack/react-router' {
   interface HistoryState {
-    listFilter?: OrderFilter
+    listBefore?: string
   }
   interface Register {
     router: typeof router

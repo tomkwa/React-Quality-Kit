@@ -1,20 +1,28 @@
-import { useRef, type MouseEvent } from 'react'
-import { Link, useLocation, useRouter } from '@tanstack/react-router'
+import { useRef, useState, type MouseEvent, type ReactNode } from 'react'
+import { Link, useRouter, type LinkProps } from '@tanstack/react-router'
 import { useEscape } from '@/integrations/useEscape'
 
-export function BackToList() {
+export function BackToList({ to, children }: { to: NonNullable<LinkProps['to']>; children: ReactNode }) {
   const router = useRouter()
-  const listBefore = useLocation({ select: ({ state }) => state.listFilter })
+  const [here] = useState(() => router.latestLocation)
+  const isListBefore = here.state.listBefore === to
   const link = useRef<HTMLAnchorElement>(null)
   useEscape(() => link.current?.click())
   const goBack = (event: MouseEvent) => {
-    if (!listBefore || event.ctrlKey || event.metaKey || event.shiftKey) return
+    if (!isListBefore || event.ctrlKey || event.metaKey || event.shiftKey) return
     event.preventDefault()
-    router.history.back()
+    const isLeaving = router.latestLocation.href !== here.href
+    if (!isLeaving) router.history.back()
   }
   return (
-    <Link ref={link} to="/orders" search={listBefore ?? {}} onClick={goBack} className="flex min-h-11 items-center justify-self-start underline underline-offset-4">
-      Wróć do listy
+    <Link
+      ref={link}
+      to={to}
+      preload={isListBefore ? false : 'intent'}
+      onClick={goBack}
+      className="flex min-h-11 items-center justify-self-start underline underline-offset-4"
+    >
+      {children}
     </Link>
   )
 }

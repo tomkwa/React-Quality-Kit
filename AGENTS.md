@@ -24,9 +24,9 @@ A click shows something at once, going back is instant, waiting for the server h
 1. **Ask before the click.** Every place to go is a `Link`. Hover, keyboard focus and touch start the `loader` of its route. A route whose screen reads something known from the address has a loader that starts all those reads side by side, with the same query options as the screen: `prepareOrder(context.client, params.orderId)`. The loader returns no promise. A returned promise holds the click back until the server answers.
 2. **Never clear the screen.** The menu stays. While a record is on its way, show what the list already knows about it (`useListedOrder`). While a new filter is on its way, keep the old rows, dimmed, with a text that says so (`keepPreviousData`). What is not known yet cannot be edited.
 3. **Memory first, server behind it.** The defaults are in `src/main.tsx`. Kept data is shown at once also when it is old, so `staleTime` saves requests and does not make a screen faster. 30 seconds for lists. 5 seconds and `refetchOnWindowFocus: 'always'` for a record that somebody may change. 0 for a price or a limit the person decides by.
-4. **After a save, one function per record** stops the reads under way, puts the answer into the record and into its row in every list, then invalidates the lists without waiting for them. See `show` in `src/queries/orders.ts`.
-5. **A list** keeps its filter in the address, loads pages by the last row and not by a page number, and draws only visible rows (`useRows`). `validateSearch` returns every key, also when it is `undefined`: a key it leaves out comes back to the screen as raw text.
-6. **Going back** returns to the same filter, place and row. A row's `Link` leaves the filter in the state of the new entry (`state={{ listFilter }}`), so the way back is known also after a reload or after Back from another screen. `BackToList` reads it: with it, it goes one step back, without it, it is a plain link. Arrows move between rows, Enter opens, Esc goes back.
+4. **After a save, one function per record** stops the reads under way, puts the answer into the record and into its row in every list, then invalidates the lists without waiting for them. Skip the lists only when they neither show, search nor sort by what has changed. See `show` in `src/queries/orders.ts`.
+5. **A list** keeps its filter in the address, loads pages by the last row and not by a page number, and draws only visible rows (`RowList`). `validateSearch` returns every key, also when it is `undefined`: a key it leaves out comes back to the screen as raw text.
+6. **Going back** returns to the same filter, place and row. A row's `Link` leaves the address of its list in the state of the new entry (`state={{ listBefore: '/orders' }}`), so the way back is known also after a reload or after Back from another screen. With it `BackToList` goes one step back, without it, it is a plain link. Arrows move between rows, Enter opens, Esc goes back.
 7. `preload="render"` only for the one to three main places in the menu.
 8. Never say "saved" before the server does. Never keep data on the disk of the computer.
 
@@ -63,7 +63,7 @@ When the screen works, you are half way. Now be the person who wants to prove th
 
 ## Before you hand it over
 
-1. Read the closest feature first and reuse what it uses. Limit the change to the task.
+1. Read the closest feature first and reuse what it uses. When two screens need the same thing, move it to a shared place instead of copying it, and check the first screen again. Limit the change to the task.
 2. Turn the points of the list that this screen can really meet into scenarios in `e2e/`, and rules without a screen into unit tests. A scenario checks the effect, not only the message.
 3. Run `npm run api:check`, `node quality/run.mjs strict`, `npm test`, `npm run build` and `npm run test:browser`. In an application that only installed the kit, run `node quality/run.mjs check` and its own tests. For a change in `quality/` also run `node quality/test.mjs`. Do not change versions, thresholds, ignore lists or CI to get a feature through.
 4. Report what changed, what you ran, the breaking list and what you did not check. Never send private code or credentials outside.

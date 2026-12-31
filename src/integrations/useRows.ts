@@ -30,7 +30,7 @@ export function useRows({ id, count, rowHeight, canLoadMore, loadMore }: Rows) {
 
 function useFocusBack(frame: HTMLElement | null, isDrawn: boolean) {
   useEffect(() => {
-    if (isDrawn && document.activeElement === document.body) frame?.querySelector<HTMLElement>('[data-last-opened]')?.focus({ preventScroll: true })
+    if (isDrawn && document.activeElement === document.body) frame?.querySelector<HTMLElement>('[data-last-opened] a')?.focus({ preventScroll: true })
   }, [frame, isDrawn])
 }
 

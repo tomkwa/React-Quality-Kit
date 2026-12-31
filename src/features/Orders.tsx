@@ -2,16 +2,17 @@ import { useId, useState } from 'react'
 import { Link, useNavigate } from '@tanstack/react-router'
 import { LoadProblem } from '@/components/LoadProblem'
 import { Notice } from '@/components/Notice'
+import { RowList } from '@/components/RowList'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { invoiceNames } from '@/domain/invoice'
 import { money } from '@/domain/money'
 import { filterOf, longestSearch, type OrderFilter } from '@/domain/orderFilter'
-import { useCameFrom } from '@/integrations/useCameFrom'
-import { useRows } from '@/integrations/useRows'
 import { useOrders, type OrderRow } from '@/queries/orders'
 
 type Query = ReturnType<typeof useOrders>
+
+const pathOf = ({ orderId }: OrderRow) => `/orders/${encodeURIComponent(orderId)}`
 
 export function Orders({ filter }: { filter: OrderFilter }) {
   const orders = useOrders(filter)
@@ -23,7 +24,15 @@ export function Orders({ filter }: { filter: OrderFilter }) {
       </div>
       <Filters filter={filter} />
       <Result orders={orders} />
-      {orders.data && <Rows key={JSON.stringify(filter)} filter={filter} rows={orders.data} orders={orders} />}
+      {orders.data && (
+        <RowList key={JSON.stringify(filter)} label="Zamówienia" rows={orders.data} pathOf={pathOf} query={orders}>
+          {(row, link) => (
+            <Link {...link} to="/orders/$orderId" params={{ orderId: row.orderId }} state={{ listBefore: '/orders' }} className={rowLook}>
+              <Cells row={row} />
+            </Link>
+          )}
+        </RowList>
+      )}
     </main>
   )
 }
@@ -76,50 +85,6 @@ function Result({ orders }: { orders: Query }) {
   if (orders.isFetchNextPageError) return <LoadProblem text="Nie udało się wczytać dalszych zamówień." query={{ isFetching: orders.isFetching, refetch: orders.fetchNextPage }} />
   if (orders.isError) return <LoadProblem text={orders.data ? 'Nie udało się odświeżyć listy. Widzisz poprzednią.' : 'Nie udało się wczytać zamówień.'} query={orders} />
   return orders.data?.length === 0 && !orders.isPlaceholderData && <p className="text-muted-foreground">Nie ma takich zamówień.</p>
-}
-
-function Rows({ filter, rows, orders }: { filter: OrderFilter; rows: OrderRow[]; orders: Query }) {
-  const cameFrom = useCameFrom()
-  const { setFrame, visible, firstInView, height } = useRows({
-    id: 'orders',
-    count: rows.length,
-    rowHeight: 56,
-    canLoadMore: orders.hasNextPage && !orders.isFetching && !orders.isFetchNextPageError,
-    loadMore: () => {
-      orders.fetchNextPage().catch(reportError)
-    },
-  })
-  return (
-    <div ref={setFrame} data-scroll-restoration-id="orders" aria-busy={orders.isPlaceholderData} className="min-h-0 flex-1 overflow-y-auto border-t aria-busy:opacity-60">
-      <ul aria-label="Zamówienia" className="relative" style={{ height }}>
-        {visible.map(({ index, start }) => {
-          const row = rows[index]
-          return (
-            row && (
-              <li
-                key={row.orderId}
-                aria-posinset={index + 1}
-                aria-setsize={orders.hasNextPage ? -1 : rows.length}
-                className="absolute inset-x-0 top-0 h-14 border-b"
-                style={{ transform: `translateY(${start}px)` }}
-              >
-                <Link
-                  to="/orders/$orderId"
-                  params={{ orderId: row.orderId }}
-                  state={{ listFilter: filter }}
-                  tabIndex={index < firstInView ? -1 : undefined}
-                  data-last-opened={cameFrom === `/orders/${encodeURIComponent(row.orderId)}` || undefined}
-                  className={rowLook}
-                >
-                  <Cells row={row} />
-                </Link>
-              </li>
-            )
-          )
-        })}
-      </ul>
-    </div>
-  )
 }
 
 const rowLook =

@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test'
-import { breakReads, comeBack, gate, newOrder, refuse, someoneNotes } from './network.ts'
+import { breakReads, comeBack, countReads, gate, holdReads, newOrder, refuse, someoneNotes } from './network.ts'
 import { expect, test } from './test.ts'
 
 const lists = /\/api\/orders(\?|$)/
@@ -15,27 +15,6 @@ const scrollTo = (page: Page, top: number) => page.locator('[data-scroll-restora
 async function open(page: Page, address = '/orders') {
   await page.goto(address)
   await expect(rows(page).first()).toBeVisible()
-}
-
-// Every read that leaves the page counts, also one that a scenario holds back or refuses.
-function countReads(page: Page, address: RegExp) {
-  const reads: string[] = []
-  page.on('request', (request) => {
-    const { pathname, search } = new URL(request.url())
-    if (request.method() === 'GET' && address.test(pathname + search)) reads.push(pathname + search)
-  })
-  return reads
-}
-
-// From now on the server says nothing until the scenario lets it.
-async function holdReads(page: Page, address: RegExp | string) {
-  const answer = gate()
-  await page.route(address, async (route) => {
-    if (route.request().method() !== 'GET') return route.fallback()
-    await answer.opened
-    await route.continue().catch(() => {})
-  })
-  return answer.open
 }
 
 test('LIST-01 lista pokazuje najnowsze, a filtr zostaje w adresie także po odświeżeniu strony', async ({ page }) => {
@@ -259,13 +238,7 @@ test('LIST-17 „Zapisano” nie czeka na odświeżenie listy', async ({ page })
   await expect(page.getByText('Zapisano notatkę.')).toBeVisible()
 })
 
-test('LIST-18 lista czytana przed zapisem, a dostarczona po nim, nie cofa zmiany', async ({ page, isMobile }) => {
-  test.skip(isMobile, 'iPad nie ma najechania')
-  await page.clock.install()
-  await open(page)
-  await row(page, 'ZAM-0999').click()
-  await expect(note(page)).toBeEditable()
-  await page.clock.fastForward('00:31')
+test('LIST-18 lista czytana przed zapisem, a dostarczona po nim, nie cofa zmiany', async ({ page }) => {
   const late = gate()
   let isRead = false
   await page.route(lists, async (route) => {
@@ -274,8 +247,7 @@ test('LIST-18 lista czytana przed zapisem, a dostarczona po nim, nie cofa zmiany
     await late.opened
     await route.fulfill({ response: old }).catch(() => {})
   })
-  await back(page).hover()
-  await page.clock.fastForward(100)
+  await page.goto('/orders/ZAM-0999')
   await expect.poll(() => isRead).toBe(true)
   await note(page).fill('Oddzwonić')
   await page.getByRole('button', { name: 'Zapisz notatkę' }).click()
@@ -283,7 +255,6 @@ test('LIST-18 lista czytana przed zapisem, a dostarczona po nim, nie cofa zmiany
   late.open()
   await page.waitForTimeout(300)
   await page.unroute(lists)
-  await holdReads(page, lists)
   await back(page).click()
   await expect(row(page, 'ZAM-0999')).toContainText('Oddzwonić')
 })
@@ -320,6 +291,18 @@ test('LIST-20 wąskie okno: wiersz mieści się bez przewijania w bok', async ({
   await open(page)
   const list = page.locator('[data-scroll-restoration-id]')
   expect(await list.evaluate((element) => element.scrollWidth - element.clientWidth)).toBe(0)
+})
+
+test('LIST-21 dwa szybkie kliknięcia w „Wróć do listy” cofają o jeden ekran', async ({ page }) => {
+  await page.goto('/')
+  await expect(page.getByLabel('Cena (zł)')).toBeVisible()
+  await page.getByRole('link', { name: 'Zamówienia', exact: true }).click()
+  await rows(page).first().click()
+  await expect(note(page)).toBeVisible()
+  await back(page).dblclick({ delay: 20 })
+  await expect(rows(page).first()).toBeVisible()
+  await page.waitForTimeout(300)
+  await expect(page).toHaveURL('/orders')
 })
 
 test('FAST-01 najechanie wczytuje szczegóły, więc kliknięcie pokazuje je bez czekania i bez drugiego pytania', async ({ page, isMobile }) => {

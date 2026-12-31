@@ -34,7 +34,7 @@ export function OrderNote({ orderId }: { orderId: string }) {
   const stage = stageOf(order.data, save)
   return (
     <main className="mx-auto grid max-w-3xl gap-6 p-6">
-      <BackToList />
+      <BackToList to="/orders">Wróć do listy</BackToList>
       <h1 className="text-xl font-semibold wrap-anywhere">Zamówienie {orderId}</h1>
       {stage !== 'unsure' && stage !== 'gone' && <Reading orderId={orderId} order={order} />}
       {(stage === 'gone' || stage === 'missing') && <NoOrder reason={reasonsOfNoOrder[stage]} mine={mine} />}

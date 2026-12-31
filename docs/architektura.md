@@ -10,7 +10,7 @@ Ma działać jak program na komputerze: klik od razu coś pokazuje, powrót jest
 | `loader` | Zaczyna te same zapytania, które potem czyta ekran. Nie czeka na nie | `prepareOrder` w `src/queries/orders.ts` |
 | Klik | Ekran zmienia się od razu. Dane z pamięci są gotowe, a jeśli jeszcze jadą, widać to, co wie lista | `useListedOrder` |
 | Odpowiedź | Ekran uzupełnia się na miejscu, menu się nie rusza | `src/components/Shell.tsx` |
-| Powrót | Ta sama lista, filtr, miejsce i zaznaczony wiersz, bez czekania na serwer | `BackToList`, `useRows` |
+| Powrót | Ta sama lista, filtr, miejsce i zaznaczony wiersz, bez czekania na serwer | `BackToList`, `RowList` |
 
 Loader, który zwraca obietnicę, zatrzymuje klik do odpowiedzi serwera. Dlatego `prepare…` niczego nie zwraca.
 
@@ -34,11 +34,11 @@ Dwie liczby robią różne rzeczy. `gcTime` mówi, jak długo dane zostają w pa
 ## 3. Lista
 
 - Filtr jest w adresie. `validateSearch` zwraca **każdy** klucz, także jako `undefined`. Klucz, którego nie zwróci, zostaje w adresie w surowej postaci i wraca do ekranu.
-- Pole szukania ma własny tekst, żeby pisanie nie czekało na adres. Link, który prowadzi na tę samą listę, musi więc zachować filtr, jak `search={filterOf}` w menu.
+- Pole szukania ma własny tekst, żeby pisanie nie czekało na adres. Link, który prowadzi na tę samą listę, musi więc zachować filtr, jak „Zamówienia” w menu. Robi to tylko na swojej liście: filtr jednej listy nie może trafić do drugiej.
 - Zmiana filtra nie czyści ekranu: poprzednie wiersze bledną, a obok tytułu jest „Szukam…”. Lista się przy tym nie przesuwa.
 - Strony listy idą po znaczniku ostatniego wiersza, nie po numerze. Nowy rekord na górze niczego wtedy nie przesuwa ani nie powtarza.
-- `useRows` rysuje tylko widoczne wiersze, prosi o następną stronę na 25 wierszy przed końcem i pamięta miejsce. Wiersze mają stałą wysokość.
-- Wiersz zostawia w historii ślad `listFilter`. Dzięki niemu „Wróć do listy” cofa o jeden krok tylko wtedy, gdy ten krok naprawdę prowadzi na listę. Bez śladu jest zwykłym linkiem.
+- `RowList` jest wspólną ramą każdej długiej listy: ekran podaje wiersze i wygląd jednego z nich. Rysuje tylko widoczne wiersze, prosi o następną stronę na 25 wierszy przed końcem i pamięta miejsce. Wiersze mają stałą wysokość.
+- Wiersz zostawia w historii ślad `listBefore`. Dzięki niemu „Wróć do listy” cofa o jeden krok tylko wtedy, gdy ten krok naprawdę prowadzi na listę. Bez śladu jest zwykłym linkiem.
 - Strzałki chodzą po wierszach, Enter otwiera, Esc wraca. Esc w otwartym oknie zamyka tylko okno.
 - Szukanie w przeglądarce (Ctrl+F) nie widzi wierszy, których nie narysowano, więc długa lista potrzebuje własnego szukania.
 
@@ -61,4 +61,4 @@ Na później: instalacja jako osobne okno, zmiany innych osób na żywo, blokada
 
 ## 6. Jak to sprawdzić
 
-Nie mierz milisekund w testach, bo zależą od komputera. Zatrzymaj odpowiedzi serwera (`gate` w `e2e/network.ts`) i sprawdź, co widać oraz ile zapytań wyszło. Scenariusze `FAST-…` i `LIST-…` w `e2e/orders.spec.ts` są wzorem.
+Nie mierz milisekund w testach, bo zależą od komputera. Zatrzymaj odpowiedzi serwera (`holdReads` w `e2e/network.ts`) i sprawdź, co widać oraz ile zapytań wyszło (`countReads`). Scenariusze `FAST-…` i `LIST-…` w `e2e/orders.spec.ts` są wzorem.
