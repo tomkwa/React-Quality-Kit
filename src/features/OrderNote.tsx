@@ -1,4 +1,5 @@
 import { useId, useState, type FormEvent } from 'react'
+import { BackToList } from '@/components/BackToList'
 import { LeaveGuard } from '@/components/LeaveGuard'
 import { LoadProblem } from '@/components/LoadProblem'
 import { Notice } from '@/components/Notice'
@@ -7,7 +8,7 @@ import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
 import { invoiceText } from '@/domain/invoice'
 import { changedByOthers, editNote, problemOfNote, unsavedIn, type Draft } from '@/domain/note'
-import { useOrder, useOrderNote, type Order } from '@/queries/orders'
+import { useListedOrder, useOrder, useOrderNote, type Order } from '@/queries/orders'
 
 type Save = ReturnType<typeof useOrderNote>
 type LastRead = Order | null | undefined
@@ -33,11 +34,12 @@ export function OrderNote({ orderId }: { orderId: string }) {
   const stage = stageOf(order.data, save)
   return (
     <main className="mx-auto grid max-w-3xl gap-6 p-6">
-      <h1 className="text-xl font-semibold">Zamówienie</h1>
-      {stage !== 'unsure' && stage !== 'gone' && <Reading order={order} />}
+      <BackToList />
+      <h1 className="text-xl font-semibold wrap-anywhere">Zamówienie {orderId}</h1>
+      {stage !== 'unsure' && stage !== 'gone' && <Reading orderId={orderId} order={order} />}
       {(stage === 'gone' || stage === 'missing') && <NoOrder reason={reasonsOfNoOrder[stage]} mine={mine} />}
       {(stage === 'open' || stage === 'unsure') && (
-        <NoteForm order={order.data} isFresh={!order.isError} save={save} mine={mine} draft={draft} setDraft={setTyped} />
+        <NoteForm order={order.data} save={save} mine={mine} draft={draft} setDraft={setTyped} />
       )}
       <LeaveGuard isUnsafe={isTextAtRisk(stage, typed, draft)} warning={warnings[stage === 'unsure' ? 'unsure' : 'open']} />
     </main>
@@ -49,9 +51,19 @@ const warnings = {
   open: 'Notatka nie jest zapisana. Po wyjściu Twój tekst może przepaść.',
 }
 
-function Reading({ order }: { order: ReturnType<typeof useOrder> }) {
-  if (order.isPending) return <Notice tone="wait">Wczytuję…</Notice>
+function Reading({ orderId, order }: { orderId: string; order: ReturnType<typeof useOrder> }) {
+  if (order.isPending) return <Listed orderId={orderId} />
   return order.isError && <LoadProblem text={order.data ? 'Nie udało się odświeżyć danych. Widzisz poprzednie.' : 'Nie udało się wczytać zamówienia.'} query={order} />
+}
+
+function Listed({ orderId }: { orderId: string }) {
+  const listed = useListedOrder(orderId)
+  return (
+    <>
+      {listed && <p>{invoiceText(listed)}</p>}
+      <Notice tone="wait">Wczytuję…</Notice>
+    </>
+  )
 }
 
 const reasonsOfNoOrder = {
@@ -74,7 +86,7 @@ function NoOrder({ reason, mine }: { reason: string; mine: Draft | undefined }) 
   )
 }
 
-type FormProps = { order: LastRead; isFresh: boolean; save: Save; mine: Draft | undefined; draft: Draft | null; setDraft: (draft: Draft | null) => void }
+type FormProps = { order: LastRead; save: Save; mine: Draft | undefined; draft: Draft | null; setDraft: (draft: Draft | null) => void }
 
 function useNoteForm({ order, save, draft, setDraft }: FormProps) {
   const saved = order?.note ?? ''
@@ -152,12 +164,11 @@ const reasons: Record<number, string> = {
   429: 'Za dużo prób naraz. Odczekaj chwilę i spróbuj ponownie.',
 }
 
-function NoteState({ order, isFresh, save, mine, draft }: FormProps) {
+function NoteState({ order, save, mine, draft }: FormProps) {
   if (save.isSaving) return <Notice tone="wait">{save.isChecking ? 'Sprawdzam, co jest zapisane…' : 'Zapisuję notatkę…'}</Notice>
   if (save.isUnknown) return <Unknown refusal={save.refusal} />
   if (!order) return null
   if (draft) return <Unsaved refusal={save.refusal} draft={draft} saved={order.note} />
-  if (!isFresh) return null
   if (mine) return <Notice tone="good">Taka notatka jest już zapisana.</Notice>
   return save.isSavedNow && <Saved isMine={save.sent?.text === order.note} />
 }

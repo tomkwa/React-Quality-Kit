@@ -15,7 +15,7 @@ npm run dev
 
 Na Linuksie dodaj do instalacji przeglądarek `--with-deps`, bo potrzebują też bibliotek systemowych.
 
-Ekran wyceny i zakupu działa pod `http://localhost:5173` na atrapie API. Po zakupie prowadzi do zamówienia z notatką, czyli przykładu zmiany dokumentu. Z prawdziwym API uruchom `API_URL=http://127.0.0.1:3000 npm run dev`. Przykład pasuje do zamówień z szablonu [fastify-agent-harness](https://github.com/tomkwa/fastify-agent-harness). Na fizycznym iPadzie otwórz aplikację przez HTTPS, bo zwykłe `http://` z adresem w sieci lokalnej blokuje `crypto.randomUUID()`.
+Ekran wyceny i zakupu działa pod `http://localhost:5173` na atrapie API. Po zakupie prowadzi do zamówienia z notatką, czyli przykładu zmiany dokumentu. W menu jest też lista tysiąca zamówień, czyli przykład ekranu, który wczytuje dane na zapas. Z prawdziwym API uruchom `API_URL=http://127.0.0.1:3000 npm run dev`. Przykład pasuje do zamówień z szablonu [fastify-agent-harness](https://github.com/tomkwa/fastify-agent-harness), poza listą (`GET /orders`), którą zna na razie tylko atrapa. Na fizycznym iPadzie otwórz aplikację przez HTTPS, bo zwykłe `http://` z adresem w sieci lokalnej blokuje `crypto.randomUUID()`.
 
 | Polecenie | Co sprawdza lub robi |
 |---|---|
@@ -28,7 +28,7 @@ Ekran wyceny i zakupu działa pod `http://localhost:5173` na atrapie API. Po zak
 
 ### Nowa funkcja
 
-Agent dostaje w [AGENTS.md](AGENTS.md) krótkie zasady i listę prób zepsucia własnego ekranu: zgubiona odpowiedź, podwójne kliknięcie, cudza zmiana, wolna sieć, bzdury w adresie i podobne. Najpierw buduje ekran, potem próbuje go zepsuć w przeglądarce i poprawia przyczyny. Dwa przykłady pokazują styl, a nie obowiązkowy formularz: `src/features/OrderNote.tsx` zmienia dokument, `src/features/Checkout.tsx` tworzy nowy. Ich scenariusze są w `e2e/`.
+Agent dostaje w [AGENTS.md](AGENTS.md) krótkie zasady i listę prób zepsucia własnego ekranu: zgubiona odpowiedź, podwójne kliknięcie, cudza zmiana, wolna sieć, bzdury w adresie i podobne. Najpierw buduje ekran, potem próbuje go zepsuć w przeglądarce i poprawia przyczyny. Trzy przykłady pokazują styl, a nie obowiązkowy formularz: `src/features/OrderNote.tsx` zmienia dokument, `src/features/Checkout.tsx` tworzy nowy, a `src/features/Orders.tsx` to długa lista z filtrem. Aplikacja ma działać szybko jak program na komputerze, a jak to osiągnąć, opisuje [docs/architektura.md](docs/architektura.md). Ich scenariusze są w `e2e/`.
 
 Makieta to brudnopis ze zmyślonymi danymi w `tmp/`. Do niczego nie jest podłączona i znika po zbudowaniu funkcji.
 
@@ -83,6 +83,7 @@ Przykładowy workflow wykonuje `check`. Po opanowaniu ostrzeżeń można zastąp
 |---|---|
 | [AGENTS.md](AGENTS.md) | Instrukcje dla agentów po angielsku i lista prób zepsucia własnego ekranu |
 | [quality/eslint.config.mjs](quality/eslint.config.mjs) | Faktyczna konfiguracja z lokalnymi regułami |
+| [docs/architektura.md](docs/architektura.md) | Jak ma działać aplikacja: wczytywanie na zapas, pamięć danych, listy, kod w kawałkach |
 | [docs/kontrole.md](docs/kontrole.md) | Komendy, diagnostyka, kierunki importów, ograniczenia i wdrożenie |
 | [docs/narzedzia.md](docs/narzedzia.md) | React Doctor, React Scan, Vitest, Testing Library, Playwright, axe i Vercel |
 | [docs/graphify.md](docs/graphify.md) | Lokalny graf kodu, klastry i wyszukiwanie konsumentów |

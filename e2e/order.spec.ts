@@ -253,7 +253,7 @@ test('NOTE-16 zapis doszedł, a zamówienie ktoś usunął: ekran nie mówi, że
   await expect(page.getByRole('main').getByRole('button')).toHaveCount(0)
 })
 
-test('NOTE-17 po zapisie nieudane odświeżenie zabiera „Zapisano”, a nie dokłada go do błędu', async ({ page }) => {
+test('NOTE-17 nieudane odświeżenie po zapisie nie zabiera „Zapisano”, bo zapis się udał', async ({ page }) => {
   const orderId = await open(page)
   await note(page).fill('Zadzwonić')
   await save(page).click()
@@ -261,7 +261,7 @@ test('NOTE-17 po zapisie nieudane odświeżenie zabiera „Zapisano”, a nie do
   await page.route(`**/api/orders/${orderId}`, refuse(503, 'DOWN'))
   await comeBack(page)
   await expect(alert(page)).toContainText('Nie udało się odświeżyć danych.')
-  await expect(saved(page)).toHaveCount(0)
+  await expect(saved(page)).toBeVisible()
 })
 
 test('NOTE-18 zły adres mówi po ludzku, co się stało', async ({ page }) => {
@@ -412,6 +412,7 @@ test('NOTE-26 porzucona próba, która jednak doszła: ekran mówi, że notatka 
 })
 
 test('NOTE-27 „Zapisano” znika po wyjściu i nie wraca, także gdy ktoś potem zmienił notatkę', async ({ page }) => {
+  await page.clock.install()
   await openFromCheckout(page)
   const orderId = page.url().split('/').at(-1) ?? ''
   await note(page).fill('Pierwsza')
@@ -423,6 +424,7 @@ test('NOTE-27 „Zapisano” znika po wyjściu i nie wraca, także gdy ktoś pot
   await expect(saved(page)).toHaveCount(0)
   await page.goBack()
   await someoneNotes(page.request, orderId, 'Od Ani')
+  await page.clock.fastForward('00:06')
   await page.getByRole('link', { name: 'Zobacz zamówienie' }).click()
   await expect(note(page)).toHaveValue('Od Ani')
   await expect(page.getByText(/Zapisano/)).toHaveCount(0)

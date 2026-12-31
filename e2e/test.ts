@@ -7,6 +7,7 @@ async function checkScreen(page: Page) {
   const seen = await page.evaluate(async () => {
     await document.fonts.ready
     const isSaved = (place: Element) => /(^|[\n\t])(Zapisano|Zamówienie przyjęte)/.test((place as HTMLElement).innerText)
+    const isFailedRead = (alert: Element) => [...alert.querySelectorAll('button')].some((button) => button.textContent === 'Wczytaj ponownie')
     const dialog = document.querySelector('[role=dialog]')
     const controls = [...(dialog ?? document).querySelectorAll('button, input, select, textarea, a[href]')].filter((element) => element.checkVisibility())
     return {
@@ -17,8 +18,8 @@ async function checkScreen(page: Page) {
         const { width, height } = (element.closest('label') ?? element).getBoundingClientRect()
         return matchMedia('(pointer: coarse)').matches && Math.min(width, height) < 44 ? [`${element.tagName} ${element.textContent} ${width}×${height}`] : []
       }),
-      // One row can be saved while another is refused. Within one row, or outside rows, it is a contradiction.
-      contradictions: [...document.querySelectorAll('[role=alert]')].filter((alert) => isSaved(alert.closest('li, tr, article, [role=row], [role=listitem]') ?? document.body)).map((alert) => alert.textContent),
+      // One row can be saved while another is refused. Within one row, or outside rows, it is a contradiction. A read that failed is not: what was saved stays saved.
+      contradictions: [...document.querySelectorAll('[role=alert]')].filter((alert) => !isFailedRead(alert) && isSaved(alert.closest('li, tr, article, [role=row], [role=listitem]') ?? document.body)).map((alert) => alert.textContent),
     }
   })
   const [width, height] = seen.size
@@ -43,7 +44,8 @@ export const test = base.extend<{ quiet: void }>({
     async ({ context }, use, info) => {
       const errors: string[] = []
       // The browser itself reports refused and broken requests, WebKit now and then as an error of the page. The scenario asserts what the person sees then.
-      const report = (text: string) => /^Failed to load resource|due to access control checks\.$/.test(text) || errors.push(text)
+      // React reports a screen whose code could not be fetched, which the router then handles.
+      const report = (text: string) => /^Failed to load resource|due to access control checks\.$|occurred in the <Lazy> component/.test(text) || errors.push(text)
       context.on('weberror', (error) => report(error.error().message))
       context.on('console', (message) => message.type() === 'error' && report(message.text()))
       await use()

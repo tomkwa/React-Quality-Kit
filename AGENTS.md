@@ -13,9 +13,22 @@ Applies to this application's React and TypeScript source under `src/`. Follow t
 
 ## Samples
 
-`src/features/OrderNote.tsx` changes an existing record and `src/features/Checkout.tsx` creates a new one. Their scenarios are in `e2e/`, with helpers for lost, late and refused answers in `e2e/network.ts`. They show the style and one way to number a save. In both, `stageOf` decides in one place what is known about the record, before any part of the screen is drawn. A save whose end nobody knows has two ways out: repeat it, or give it up. Giving up first reads the record, and the form opens only when it is known that nothing was saved. Take what fits your screen and do not bend the screen to fit them.
+`src/features/OrderNote.tsx` changes an existing record, `src/features/Checkout.tsx` creates a new one and `src/features/Orders.tsx` is a long list with a filter. Their scenarios are in `e2e/`, with helpers for lost, late and refused answers in `e2e/network.ts`. They show the style and one way to number a save. In the first two, `stageOf` decides in one place what is known about the record, before any part of the screen is drawn. A save whose end nobody knows has two ways out: repeat it, or give it up. Giving up first reads the record, and the form opens only when it is known that nothing was saved. Take what fits your screen and do not bend the screen to fit them.
 
 A write requires the header `Idempotency-Key`: the number of one decision, the same when it is repeated. Every write under an address with an ID in it also requires `If-Match` with the version the person saw. Reads and writes return the whole record with `version`. `node quality/run.mjs contract` checks that the contract asks for them.
+
+## Fast like a desktop program
+
+A click shows something at once, going back is instant, waiting for the server happens in the background. Reasons and numbers are in `docs/architektura.md`.
+
+1. **Ask before the click.** Every place to go is a `Link`. Hover, keyboard focus and touch start the `loader` of its route. A route whose screen reads something known from the address has a loader that starts all those reads side by side, with the same query options as the screen: `prepareOrder(context.client, params.orderId)`. The loader returns no promise. A returned promise holds the click back until the server answers.
+2. **Never clear the screen.** The menu stays. While a record is on its way, show what the list already knows about it (`useListedOrder`). While a new filter is on its way, keep the old rows, dimmed, with a text that says so (`keepPreviousData`). What is not known yet cannot be edited.
+3. **Memory first, server behind it.** The defaults are in `src/main.tsx`. Kept data is shown at once also when it is old, so `staleTime` saves requests and does not make a screen faster. 30 seconds for lists, 5 for a record that somebody may change, 0 for a price or a limit the person decides by.
+4. **After a save, one function per record** stops the reads under way, puts the answer into the record and into its row in every list, then invalidates the lists without waiting for them. See `show` in `src/queries/orders.ts`.
+5. **A list** keeps its filter in the address, loads pages by the last row and not by a page number, and draws only visible rows (`useRows`). `validateSearch` returns every key, also when it is `undefined`: a key it leaves out comes back to the screen as raw text.
+6. **Going back** returns to the same filter, place and row (`BackToList`). Arrows move between rows, Enter opens, Esc goes back.
+7. `preload="render"` only for the one to three main places in the menu.
+8. Never say "saved" before the server does. Never keep data on the disk of the computer.
 
 ## Write, then try to break it
 
@@ -35,7 +48,8 @@ When the screen works, you are half way. Now be the person who wants to prove th
 12. Two rows saved at once, one refused. Is each message in its own row?
 13. How many subscriptions are open after changing the shop three times and after leaving?
 14. A comma in a price, an empty number, a text that is not a number, a value over the limit. On an iPad: tap a number and type over it.
-15. Read your code once more: which value is kept although it could be computed, which copy can go stale, which key misses something that changes the answer?
+15. Hold back every answer of the server. Hover, then click: is the record there, after how many requests? Click without hovering: what does the screen show while it waits, and does the menu stay? Save, then go back: does the list show the change, the same filter and the same place?
+16. Read your code once more: which value is kept although it could be computed, which copy can go stale, which key misses something that changes the answer?
 
 ## Rules the checks hold you to
 
@@ -56,6 +70,7 @@ When the screen works, you are half way. Now be the person who wants to prove th
 
 ## Guides
 
+- `docs/architektura.md` — how the application should feel: loading ahead, memory, lists, code in pieces.
 - `docs/kontrole.md` — automatic checks, enforcement levels, architecture and CI.
 - `docs/narzedzia.md` — React Doctor, React Scan, Testing Library, Playwright, axe and Vercel.
 - `docs/graphify.md` — optional local code graph and impact analysis.

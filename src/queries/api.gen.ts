@@ -11,7 +11,36 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get?: never;
+        /** @description The newest first. A page starts after the last order of the one before it, so an order added in the meantime moves nothing. */
+        get: {
+            parameters: {
+                query?: {
+                    /** @description A part of the number or of the note. */
+                    q?: string;
+                    invoice?: "issued" | "waiting" | "stuck";
+                    /** @description What the page before gave as next. */
+                    after?: string;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description One page of orders */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            orders: components["schemas"]["OrderRow"][];
+                            next: string | null;
+                        };
+                    };
+                };
+            };
+        };
         put?: never;
         post: {
             parameters: {
@@ -190,6 +219,13 @@ export interface components {
             /** @enum {string} */
             invoice: "issued" | "waiting" | "stuck";
             version: string;
+        };
+        OrderRow: {
+            orderId: string;
+            amountCents: number;
+            note: string;
+            /** @enum {string} */
+            invoice: "issued" | "waiting" | "stuck";
         };
     };
     responses: never;

@@ -1,6 +1,8 @@
-import { createRootRoute, Link, Outlet } from '@tanstack/react-router'
+import type { QueryClient } from '@tanstack/react-query'
+import { createRootRouteWithContext, Link } from '@tanstack/react-router'
+import { Shell } from '@/components/Shell'
 
-export const Route = createRootRoute({ component: Outlet, notFoundComponent: NotFound })
+export const Route = createRootRouteWithContext<{ client: QueryClient }>()({ component: Shell, notFoundComponent: NotFound })
 
 function NotFound() {
   return (
