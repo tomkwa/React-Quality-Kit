@@ -4,15 +4,14 @@ import { useEscape } from '@/integrations/useEscape'
 
 export function BackToList({ to, children }: { to: NonNullable<LinkProps['to']>; children: ReactNode }) {
   const router = useRouter()
-  const [here] = useState(() => router.latestLocation)
-  const isListBefore = here.state.listBefore === to
+  const [isListBefore] = useState(() => router.latestLocation.state.listBefore === to)
   const link = useRef<HTMLAnchorElement>(null)
   useEscape(() => link.current?.click())
   const goBack = (event: MouseEvent) => {
     if (!isListBefore || event.ctrlKey || event.metaKey || event.shiftKey) return
     event.preventDefault()
-    const isLeaving = router.latestLocation.href !== here.href
-    if (!isLeaving) router.history.back()
+    const isSecondOfDoubleClick = event.detail > 1
+    if (!isSecondOfDoubleClick) router.history.back()
   }
   return (
     <Link
