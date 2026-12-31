@@ -17,7 +17,7 @@ export default defineConfig({
       video: {
         mode: 'on',
         size: project.use?.viewport ?? { width: 1440, height: 900 },
-        show: { actions: { duration: 700 }, test: { level: 'step', position: 'bottom', fontSize: 22 } },
+        show: { actions: { duration: 700, style: { title: 'display: none', highlight: 'outline: 3px solid #2563eb' } }, test: { level: 'step', position: 'bottom', fontSize: 22 } },
       },
     },
   })),

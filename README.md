@@ -35,7 +35,7 @@ Makieta to brudnopis ze zmyślonymi danymi w `tmp/`. Do niczego nie jest podłą
 
 ### Odbiór
 
-Autor nie odbiera własnej pracy. Gotowy commit dostaje inny agent, najlepiej innego modelu, razem z opisem funkcji i makietą, ale bez raportu autora. Przechodzi po zbudowanej aplikacji jak użytkownik: główną drogę, najgroźniejsze awarie i sąsiednie ekrany. Do PR trafia tabela „co zrobiłem, co zobaczyłem, czego nie sprawdziłem”, wynik `accepted` albo `to correct` i krótkie nagranie. Zmiana kodu po odbiorze oznacza nowy odbiór. O scaleniu decyduje właściciel. Kroki są w [AGENTS.md](AGENTS.md), rozdział „Acceptance”. Nagranie pokazuje treść ekranu, więc używaj tylko zmyślonych danych.
+Autor nie odbiera własnej pracy. Gotowy commit dostaje inny agent, najlepiej innego modelu, razem z opisem funkcji i makietą, ale bez raportu autora. Przechodzi po zbudowanej aplikacji jak użytkownik: główną drogę, najgroźniejsze awarie i sąsiednie ekrany. Do PR trafia tabela „co zrobiłem, co zobaczyłem, czego nie sprawdziłem”, werdykt „przyjęte” albo „do poprawy” i krótkie nagranie. Zmiana kodu po odbiorze oznacza nowy odbiór. O scaleniu decyduje właściciel. Kroki są w [AGENTS.md](AGENTS.md), rozdział „Acceptance”. Nagranie pokazuje treść ekranu, więc używaj tylko zmyślonych danych.
 
 ## 2. Dodaj do swojej aplikacji
 
