@@ -44,8 +44,8 @@ export const test = base.extend<{ quiet: void }>({
     async ({ context }, use, info) => {
       const errors: string[] = []
       // The browser itself reports refused and broken requests, WebKit now and then as an error of the page. The scenario asserts what the person sees then.
-      // React reports a screen whose code could not be fetched, which the router then handles.
-      const report = (text: string) => /^Failed to load resource|due to access control checks\.$|occurred in the <Lazy> component/.test(text) || errors.push(text)
+      // A screen whose code could not be fetched is reported by React in development and by the browser in the built application. The router then handles it.
+      const report = (text: string) => /^Failed to load resource|due to access control checks\.$|occurred in the <Lazy> component|Failed to fetch dynamically imported module|Importing a module script failed/.test(text) || errors.push(text)
       context.on('weberror', (error) => report(error.error().message))
       context.on('console', (message) => message.type() === 'error' && report(message.text()))
       await use()

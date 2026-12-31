@@ -382,18 +382,21 @@ test('FAST-06 ponowne otwarcie pokazuje pamięć od razu, a cudzą zmianę chwil
   await expect(note(page)).toHaveValue('Odbiór osobisty')
   await back(page).click()
   await someoneNotes(page.request, 'ZAM-0994', 'Od Ani')
-  await page.clock.fastForward('00:06')
   const answer = await holdReads(page, details)
+  await page.clock.fastForward('00:06')
   await row(page, 'ZAM-0994').click()
   await expect(note(page)).toHaveValue('Odbiór osobisty')
   answer()
   await expect(note(page)).toHaveValue('Od Ani')
 })
 
+// The code of the screen of one order: the first name in development, the second one in the built application.
+const screenCode = /orders\.(?:\$orderId\.tsx\?.*split|_orderId-)/
+
 test('FAST-07 nowa wersja aplikacji na serwerze: brakujący kawałek kodu wczytuje się po cichym odświeżeniu', async ({ page }) => {
   let missing = 0
   let isOld = true
-  await page.route(/orders\.\$orderId\.tsx\?.*split/, (route) => {
+  await page.route(screenCode, (route) => {
     if (!isOld) return route.continue()
     missing += 1
     return route.fulfill({ status: 404 })
@@ -411,7 +414,7 @@ test('FAST-07 nowa wersja aplikacji na serwerze: brakujący kawałek kodu wczytu
 })
 
 test('FAST-08 ekran, którego kodu nie da się pobrać, mówi to, a menu nadal działa', async ({ page }) => {
-  await page.route(/orders\.\$orderId\.tsx\?.*split/, (route) => route.fulfill({ status: 404 }))
+  await page.route(screenCode, (route) => route.fulfill({ status: 404 }))
   await open(page)
   await row(page, 'ZAM-0997').click()
   await expect(page.getByRole('alert')).toContainText('Nie udało się otworzyć tego ekranu.')

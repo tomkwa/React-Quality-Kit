@@ -9,7 +9,7 @@ Applies to this application's React and TypeScript source under `src/`. Follow t
 - Without a connection every request fails at once and the screen says so. `networkMode: 'always'` and `retry: false` in `src/main.tsx` do that. The TanStack defaults wait and repeat in silence.
 - `answer(api.GET(...))` gives the data. Every answer that is not a success throws `ApiError`, so there is no `error` to check. `isRefusal(error)` is true below 500: the server has decided. Nothing was saved, except at 410: this save was done, but its record has been removed since. One more exception: 401, 403 or 429 to a repeat, or to the read that checks an attempt, says nothing about the first attempt. Any other error, also 500 or a lost connection, means that nobody knows.
 - The part of the address after `?` is read as plain text, so `?order=1001` gives `'1001'`. Read it in `validateSearch` with a default for nonsense.
-- A mockup is a throwaway draft with invented data in `tmp/`. It is connected to nothing, its code is never copied, and it is deleted once the feature is built.
+- A mockup is a throwaway draft with invented data in `tmp/`. It is connected to nothing, its code is never copied, and it is deleted once the feature is accepted.
 
 ## Samples
 
@@ -67,6 +67,24 @@ When the screen works, you are half way. Now be the person who wants to prove th
 2. Turn the points of the list that this screen can really meet into scenarios in `e2e/`, and rules without a screen into unit tests. A scenario checks the effect, not only the message.
 3. Run `npm run api:check`, `node quality/run.mjs strict`, `npm test`, `npm run build` and `npm run test:browser`. In an application that only installed the kit, run `node quality/run.mjs check` and its own tests. For a change in `quality/` also run `node quality/test.mjs`. Do not change versions, thresholds, ignore lists or CI to get a feature through.
 4. Report what changed, what you ran, the breaking list and what you did not check. Never send private code or credentials outside.
+
+## Acceptance
+
+Nobody accepts their own work. When everything above is done and committed, give the commit to another agent, of another model if there is one. It gets the description of the feature with the decisions of the owner, the approved mockup, the commit and this section. It does not get your report, your list of tests or your opinion.
+
+If you are the one who accepts:
+
+1. Work in a clean checkout of that commit. Write only in `tmp/`. You judge, the author corrects.
+2. Before you open the code or the tests, write down from the description what a person must be able to do and see. That list is what you check.
+3. Walk through it as that person, in `tmp/accept/*.spec.ts`, with `test` and `expect` from `../../e2e/test.ts` and the helpers from `../../e2e/network.ts`. One test is one story: the main way from the menu to the end, then the two or three failures that would cost the most here, then the neighbouring screens that the change could have broken. Every `test.step` is a caption on the recording, in the language of the owner: what I do and what should happen. Invented data only.
+4. `npm run accept` builds the commit and walks through the built application on a desktop and on an iPad held both ways, with a recording in `reports/accept/`. `CI=1 npm run test:browser` runs all scenarios against the built application. When a real server already has the feature, walk with `API_URL=http://127.0.0.1:3000 npm run accept` too.
+5. Look at the recording or at pictures of each step. A green test does not see a text that is cut off, covered or misleading.
+6. When a step fails, find out whether the application or your walk is wrong before you report it.
+7. Report the commit, a table with what I did, what I saw and the result, then what I did not check. End with one word: `accepted` or `to correct`. An unmet point of the description, lost or doubled data, or a screen that says something untrue is always `to correct`. Name the remarks that do not stop the work separately.
+
+The author turns every defect into a scenario in `e2e/`, sees it fail, and corrects the cause. Any later change of the code needs an acceptance of the new commit. The report and one short recording of the main way go into the pull request. GitHub takes a recording only by dragging the file into the description in a browser, so without one give the owner its path. The owner decides about the merge.
+
+An application that only installed the kit has no `npm run accept`. Build it, serve the build and keep the same order with its own browser tests.
 
 ## Guides
 

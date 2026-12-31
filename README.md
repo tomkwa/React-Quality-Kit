@@ -22,15 +22,20 @@ Ekran wyceny i zakupu działa pod `http://localhost:5173` na atrapie API. Po zak
 | `npm run check` | Zgodność typów z `contract/openapi.json`, lint, typy, dostępność, warstwy, martwy kod, nagłówki zapisów w opisie API |
 | `npm test` | Czysta logika i zgodność atrapy z opisem API |
 | `npm run test:browser` | Scenariusze i próby zepsucia na desktopie (Chromium) i iPadzie (WebKit), z nagraniem w `reports/browser/` |
+| `npm run accept` | Odbiór: buduje bieżący commit i przechodzi po gotowej aplikacji scenariusze z `tmp/accept/`, z podpisanym nagraniem w `reports/accept/` |
 | `npm run policy:test` | Czy same reguły łapią to, co obiecują |
 | `npm run api:types` | Typy na nowo po zmianie opisu API |
-| `npm run test:ci` | Zgodność typów API, `npm test`, build i `test:browser`, razem z instalacją przeglądarek. Nie zastępuje `check` ani `policy:test` |
+| `npm run test:ci` | Zgodność typów API, `npm test` i `test:browser` na zbudowanej aplikacji, razem z instalacją przeglądarek. Nie zastępuje `check` ani `policy:test` |
 
 ### Nowa funkcja
 
 Agent dostaje w [AGENTS.md](AGENTS.md) krótkie zasady i listę prób zepsucia własnego ekranu: zgubiona odpowiedź, podwójne kliknięcie, cudza zmiana, wolna sieć, bzdury w adresie i podobne. Najpierw buduje ekran, potem próbuje go zepsuć w przeglądarce i poprawia przyczyny. Trzy przykłady pokazują styl, a nie obowiązkowy formularz: `src/features/OrderNote.tsx` zmienia dokument, `src/features/Checkout.tsx` tworzy nowy, a `src/features/Orders.tsx` to długa lista z filtrem. Aplikacja ma działać szybko jak program na komputerze, a jak to osiągnąć, opisuje [docs/architektura.md](docs/architektura.md). Ich scenariusze są w `e2e/`.
 
 Makieta to brudnopis ze zmyślonymi danymi w `tmp/`. Do niczego nie jest podłączona i znika po zbudowaniu funkcji.
+
+### Odbiór
+
+Autor nie odbiera własnej pracy. Gotowy commit dostaje inny agent, najlepiej innego modelu, razem z opisem funkcji i makietą, ale bez raportu autora. Przechodzi po zbudowanej aplikacji jak użytkownik: główną drogę, najgroźniejsze awarie i sąsiednie ekrany. Do PR trafia tabela „co zrobiłem, co zobaczyłem, czego nie sprawdziłem”, wynik `accepted` albo `to correct` i krótkie nagranie. Zmiana kodu po odbiorze oznacza nowy odbiór. O scaleniu decyduje właściciel. Kroki są w [AGENTS.md](AGENTS.md), rozdział „Acceptance”. Nagranie pokazuje treść ekranu, więc używaj tylko zmyślonych danych.
 
 ## 2. Dodaj do swojej aplikacji
 

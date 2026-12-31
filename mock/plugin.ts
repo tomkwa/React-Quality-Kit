@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs'
 import { text } from 'node:stream/consumers'
-import type { Plugin } from 'vite'
+import type { Connect, Plugin } from 'vite'
 import { createApi } from './api.ts'
 import { answer, createState } from './handlers.ts'
 
@@ -15,10 +15,9 @@ function parse(body: string): unknown {
   }
 }
 
-export const mockApi = (path = '/api', answerTo: typeof respond = respond): Plugin => ({
-  name: `mock-api:${path}`,
-  configureServer(server) {
-    server.middlewares.use(path, async (request, response, next) => {
+export function mockApi(path = '/api', answerTo: typeof respond = respond): Plugin {
+  const install = ({ middlewares }: { middlewares: Connect.Server }) => {
+    middlewares.use(path, async (request, response, next) => {
       try {
         // A page that left half way needs no answer. Vite would show the broken request as an error on every open page.
         const sent = await text(request).catch(() => null)
@@ -30,5 +29,6 @@ export const mockApi = (path = '/api', answerTo: typeof respond = respond): Plug
         next(error)
       }
     })
-  },
-})
+  }
+  return { name: `mock-api:${path}`, configureServer: install, configurePreviewServer: install }
+}
