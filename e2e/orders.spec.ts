@@ -306,6 +306,7 @@ test('LIST-19 klawiatura działa na tym, co widać: Tab, strzałka po przewinię
   await expect(row(page, 'ZAM-0990')).toBeFocused()
   expect(await place(page)).toBe(56 * 10)
   await scrollTo(page, 56 * 30)
+  await expect(row(page, 'ZAM-0970')).toBeInViewport()
   await page.getByLabel('Faktura').focus()
   await page.keyboard.press('Tab')
   await expect(row(page, 'ZAM-0970')).toBeFocused()
