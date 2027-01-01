@@ -393,6 +393,18 @@ test('LIST-27 ramkę fokusu w menu widać przy klawiaturze, a nie po kliknięciu
   expect(await hasRing()).toBe(true)
 })
 
+test('LIST-28 menu na przewiniętej liście wraca na górę i zostawia filtr', async ({ page }) => {
+  await open(page, '/orders?q=zam')
+  await scrollTo(page, 56 * 30)
+  await expect(row(page, 'ZAM-0970')).toBeInViewport()
+  await page.getByRole('link', { name: 'Zamówienia', exact: true }).click()
+  await expect(row(page, 'ZAM-1000')).toBeInViewport()
+  expect(await place(page)).toBe(0)
+  await expect(search(page)).toHaveValue('zam')
+  await page.keyboard.press('ArrowDown')
+  await expect(row(page, 'ZAM-1000')).toBeFocused()
+})
+
 test('FAST-01 najechanie wczytuje szczegóły, więc kliknięcie pokazuje je bez czekania i bez drugiego pytania', async ({ page, isMobile }) => {
   test.skip(isMobile, 'iPad nie ma najechania')
   await open(page)

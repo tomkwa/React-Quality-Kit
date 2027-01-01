@@ -39,7 +39,7 @@ Dwie liczby robią różne rzeczy. `gcTime` mówi, jak długo dane zostają w pa
 - Strony listy idą po znaczniku ostatniego wiersza, nie po numerze. Nowy rekord na górze niczego wtedy nie przesuwa ani nie powtarza.
 - `RowList` jest wspólną ramą każdej długiej listy: ekran podaje wiersze i wygląd jednego z nich. Rysuje tylko widoczne wiersze, prosi o następną stronę na 25 wierszy przed końcem i pamięta miejsce. Wiersze mają stałą wysokość.
 - Wiersz zostawia w historii ślad `listBefore`. Dzięki niemu „Wróć do listy” cofa o jeden krok tylko wtedy, gdy ten krok naprawdę prowadzi na listę. Bez śladu jest zwykłym linkiem.
-- Strzałki chodzą po wierszach, także zaraz po kliknięciu listy w menu. Kliknięcie w menu zaczyna listę od góry, a powrót od ostatniego wiersza. Safari samo nie zaznacza klikniętego linku, więc robi to `Shell`. Enter otwiera, Esc wraca. Esc w otwartym oknie zamyka tylko okno.
+- Strzałki chodzą po wierszach, także zaraz po kliknięciu listy w menu. Kliknięcie w menu zaczyna listę od góry, także gdy ktoś już na niej jest, a powrót od ostatniego wiersza. Safari samo nie zaznacza klikniętego linku, więc robi to `Shell`. Enter otwiera, Esc wraca. Esc w otwartym oknie zamyka tylko okno.
 - Szukanie w przeglądarce (Ctrl+F) nie widzi wierszy, których nie narysowano, więc długa lista potrzebuje własnego szukania.
 
 ## 4. Kod w kawałkach
