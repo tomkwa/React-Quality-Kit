@@ -340,6 +340,22 @@ test('LIST-23 przytrzymany Esc cofa o jeden ekran', async ({ page }) => {
   await expect(page).toHaveURL('/orders')
 })
 
+test('LIST-24 po kliknięciu w menu pierwsza strzałka w dół wchodzi na listę, a z innych miejsc ekranu jej nie zabiera', async ({ page }) => {
+  await page.goto('/')
+  await expect(page.getByLabel('Cena (zł)')).toBeVisible()
+  const menu = page.getByRole('link', { name: 'Zamówienia', exact: true })
+  await menu.click()
+  await expect(rows(page).first()).toBeVisible()
+  await page.keyboard.press('ArrowDown')
+  await expect(row(page, 'ZAM-1000')).toBeFocused()
+  await page.keyboard.press('ArrowDown')
+  await expect(row(page, 'ZAM-0999')).toBeFocused()
+  const other = page.getByRole('link', { name: 'Nowe zamówienie' })
+  await other.focus()
+  await page.keyboard.press('ArrowDown')
+  await expect(other).toBeFocused()
+})
+
 test('FAST-01 najechanie wczytuje szczegóły, więc kliknięcie pokazuje je bez czekania i bez drugiego pytania', async ({ page, isMobile }) => {
   test.skip(isMobile, 'iPad nie ma najechania')
   await open(page)
@@ -474,4 +490,30 @@ test('FAST-11 adres zakupu z błędnym numerem nie pyta o niego serwera', async 
   await page.goto('/checkout/nonsens')
   await expect(page.getByLabel('Cena (zł)')).toBeVisible()
   expect(reads).toEqual([])
+})
+
+test('FAST-12 nieudane pierwsze wczytanie zostawia to, co wie lista, a ponowienie otwiera zamówienie', async ({ page }) => {
+  await open(page)
+  await breakReads(page, 'ZAM-0998', 503)
+  await row(page, 'ZAM-0998').click()
+  const facts = [page.getByText('Fakturę na 702,43 zł wystawimy za chwilę.'), page.getByText('Notatka: Zadzwonić przed dostawą')]
+  await expect(page.getByRole('alert')).toContainText('Nie udało się wczytać zamówienia. Widzisz dane z listy.')
+  for (const fact of facts) await expect(fact).toBeVisible()
+  await expect(note(page)).toHaveCount(0)
+  await page.unroute('**/api/orders/ZAM-0998')
+  const answer = await holdReads(page, details)
+  await page.getByRole('button', { name: 'Wczytaj ponownie' }).click()
+  await expect(page.getByText('Wczytuję…')).toBeVisible()
+  for (const fact of facts) await expect(fact).toBeVisible()
+  answer()
+  await expect(note(page)).toHaveValue('Zadzwonić przed dostawą')
+  await expect(page.getByRole('alert')).toHaveCount(0)
+})
+
+test('FAST-13 nieudane wczytanie zamówienia, którego lista nie zna, nie obiecuje danych z listy', async ({ page }) => {
+  await page.route(lists, refuse(503, 'DOWN'))
+  await page.route(details, refuse(503, 'DOWN'))
+  await page.goto('/orders/ZAM-0998')
+  await expect(page.getByRole('alert')).toContainText('Nie udało się wczytać zamówienia.')
+  await expect(page.getByText('Widzisz dane z listy.')).toHaveCount(0)
 })

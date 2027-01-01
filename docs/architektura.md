@@ -9,7 +9,7 @@ Ma działać jak program na komputerze: klik od razu coś pokazuje, powrót jest
 | Kursor stoi na wierszu 50 ms, wiersz dostaje fokus z klawiatury albo palec dotyka ekranu | Router pobiera kod ekranu i uruchamia `loader` trasy | `defaultPreload: 'intent'` w `src/main.tsx` |
 | `loader` | Zaczyna te same zapytania, które potem czyta ekran. Nie czeka na nie | `prepareOrder` w `src/queries/orders.ts` |
 | Klik | Ekran zmienia się od razu. Dane z pamięci są gotowe, a jeśli jeszcze jadą, widać to, co wie lista | `useListedOrder` |
-| Odpowiedź | Ekran uzupełnia się na miejscu, menu się nie rusza | `src/components/Shell.tsx` |
+| Odpowiedź | Ekran uzupełnia się na miejscu, menu się nie rusza. Gdy wczytanie się nie uda, zostaje to, co wie lista | `src/components/Shell.tsx` |
 | Powrót | Ta sama lista, filtr, miejsce i zaznaczony wiersz, bez czekania na serwer | `BackToList`, `RowList` |
 
 Loader, który zwraca obietnicę, zatrzymuje klik do odpowiedzi serwera. Dlatego `prepare…` niczego nie zwraca.
@@ -39,7 +39,7 @@ Dwie liczby robią różne rzeczy. `gcTime` mówi, jak długo dane zostają w pa
 - Strony listy idą po znaczniku ostatniego wiersza, nie po numerze. Nowy rekord na górze niczego wtedy nie przesuwa ani nie powtarza.
 - `RowList` jest wspólną ramą każdej długiej listy: ekran podaje wiersze i wygląd jednego z nich. Rysuje tylko widoczne wiersze, prosi o następną stronę na 25 wierszy przed końcem i pamięta miejsce. Wiersze mają stałą wysokość.
 - Wiersz zostawia w historii ślad `listBefore`. Dzięki niemu „Wróć do listy” cofa o jeden krok tylko wtedy, gdy ten krok naprawdę prowadzi na listę. Bez śladu jest zwykłym linkiem.
-- Strzałki chodzą po wierszach, Enter otwiera, Esc wraca. Esc w otwartym oknie zamyka tylko okno.
+- Strzałki chodzą po wierszach, także zaraz po kliknięciu listy w menu. Enter otwiera, Esc wraca. Esc w otwartym oknie zamyka tylko okno.
 - Szukanie w przeglądarce (Ctrl+F) nie widzi wierszy, których nie narysowano, więc długa lista potrzebuje własnego szukania.
 
 ## 4. Kod w kawałkach
