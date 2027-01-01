@@ -145,9 +145,9 @@ test('LIST-09 nowy filtr zaczyna od góry listy', async ({ page }) => {
 test('LIST-10 sama klawiatura: strzałki chodzą po liście, Enter otwiera, Esc wraca w to samo miejsce', async ({ page }) => {
   await open(page)
   await search(page).focus()
-  for (const reached of ['ZAM-0991', 'ZAM-0981', 'ZAM-0971']) {
-    for (let step = 0; step < 10; step++) await page.keyboard.press('ArrowDown')
-    await expect(row(page, reached)).toBeFocused()
+  for (let number = 1000; number > 970; number--) {
+    await page.keyboard.press('ArrowDown')
+    await expect(row(page, `ZAM-${String(number).padStart(4, '0')}`)).toBeFocused()
   }
   await expect(row(page, 'ZAM-0971')).toBeInViewport({ ratio: 1 })
   await page.keyboard.press('ArrowUp')
@@ -312,6 +312,34 @@ test('LIST-21 dwa szybkie kliknięcia w „Wróć do listy” cofają o jeden ek
   await expect(page).toHaveURL('/orders')
 })
 
+test('LIST-22 powrót po odświeżeniu strony zamówienia zaznacza wiersz, także gdy lista wczytuje się od nowa', async ({ page }) => {
+  await open(page)
+  await row(page, 'ZAM-0997').click()
+  await expect(note(page)).toBeVisible()
+  const answer = await holdReads(page, lists)
+  await page.reload()
+  await expect(note(page)).toBeVisible()
+  await back(page).click()
+  await expect(page.getByRole('heading', { name: 'Zamówienia' })).toBeVisible()
+  await page.waitForTimeout(300)
+  answer()
+  await expect(row(page, 'ZAM-0997')).toBeFocused()
+})
+
+test('LIST-23 przytrzymany Esc cofa o jeden ekran', async ({ page }) => {
+  await page.goto('/')
+  await expect(page.getByLabel('Cena (zł)')).toBeVisible()
+  await page.getByRole('link', { name: 'Zamówienia', exact: true }).click()
+  await rows(page).first().click()
+  await expect(note(page)).toBeVisible()
+  await page.evaluate(() => {
+    for (const repeat of [false, true, true]) window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', repeat }))
+  })
+  await expect(rows(page).first()).toBeVisible()
+  await page.waitForTimeout(300)
+  await expect(page).toHaveURL('/orders')
+})
+
 test('FAST-01 najechanie wczytuje szczegóły, więc kliknięcie pokazuje je bez czekania i bez drugiego pytania', async ({ page, isMobile }) => {
   test.skip(isMobile, 'iPad nie ma najechania')
   await open(page)
@@ -358,6 +386,7 @@ test('FAST-04 wolny serwer: kliknięcie od razu pokazuje to, co wie lista, a men
   const answer = await holdReads(page, details)
   await row(page, 'ZAM-0998').click()
   await expect(page.getByText('Fakturę na 702,43 zł wystawimy za chwilę.')).toBeVisible()
+  await expect(page.getByText('Notatka: Zadzwonić przed dostawą')).toBeVisible()
   await expect(page.getByText('Wczytuję…')).toBeVisible()
   await expect(page.getByRole('navigation', { name: 'Menu' })).toBeVisible()
   await expect(note(page)).toHaveCount(0)
@@ -431,4 +460,18 @@ test('FAST-09 zamówienie z linku ładuje się także bez listy', async ({ page 
   await breakReads(page, orderId, 503)
   await comeBack(page)
   await expect(page.getByRole('alert')).toContainText('Nie udało się odświeżyć danych.')
+})
+
+test('FAST-10 zamówienie z linku pokazuje to, co wie lista, gdy lista przyjdzie pierwsza', async ({ page }) => {
+  await holdReads(page, details)
+  await page.goto('/orders/ZAM-0998')
+  await expect(page.getByText('Fakturę na 702,43 zł wystawimy za chwilę.')).toBeVisible()
+  await expect(note(page)).toHaveCount(0)
+})
+
+test('FAST-11 adres zakupu z błędnym numerem nie pyta o niego serwera', async ({ page }) => {
+  const reads = countReads(page, /api\/orders\/nonsens/)
+  await page.goto('/checkout/nonsens')
+  await expect(page.getByLabel('Cena (zł)')).toBeVisible()
+  expect(reads).toEqual([])
 })

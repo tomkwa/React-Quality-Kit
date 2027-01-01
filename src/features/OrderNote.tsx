@@ -61,6 +61,7 @@ function Listed({ orderId }: { orderId: string }) {
   return (
     <>
       {listed && <p>{invoiceText(listed)}</p>}
+      {listed?.note && <p className="wrap-anywhere whitespace-pre-wrap">Notatka: {listed.note}</p>}
       <Notice tone="wait">Wczytuję…</Notice>
     </>
   )

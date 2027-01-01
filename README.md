@@ -31,7 +31,7 @@ Ekran wyceny i zakupu działa pod `http://localhost:5173` na atrapie API. Po zak
 
 Agent dostaje w [AGENTS.md](AGENTS.md) krótkie zasady i listę prób zepsucia własnego ekranu: zgubiona odpowiedź, podwójne kliknięcie, cudza zmiana, wolna sieć, bzdury w adresie i podobne. Najpierw buduje ekran, potem próbuje go zepsuć w przeglądarce i poprawia przyczyny. Trzy przykłady pokazują styl, a nie obowiązkowy formularz: `src/features/OrderNote.tsx` zmienia dokument, `src/features/Checkout.tsx` tworzy nowy, a `src/features/Orders.tsx` to długa lista z filtrem. Aplikacja ma działać szybko jak program na komputerze, a jak to osiągnąć, opisuje [docs/architektura.md](docs/architektura.md). Ich scenariusze są w `e2e/`.
 
-Makieta to brudnopis ze zmyślonymi danymi w `tmp/`. Do niczego nie jest podłączona i znika po zbudowaniu funkcji.
+Makieta to brudnopis ze zmyślonymi danymi w `tmp/`. Do niczego nie jest podłączona i znika po odbiorze funkcji.
 
 ### Odbiór
 

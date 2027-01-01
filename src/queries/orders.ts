@@ -1,6 +1,8 @@
+import { useSyncExternalStore } from 'react'
 import {
   infiniteQueryOptions,
   keepPreviousData,
+  notifyManager,
   queryOptions,
   skipToken,
   useInfiniteQuery,
@@ -60,14 +62,21 @@ export function prepareOrders(client: QueryClient, filter: OrderFilter) {
   client.prefetchInfiniteQuery(orderListQuery(filter)).catch(reportError)
 }
 
-export function useListedOrder(orderId: string) {
-  const client = useQueryClient()
+function listedOrder(client: QueryClient, orderId: string) {
   const readAt = (queryKey: QueryKey) => client.getQueryState(queryKey)?.dataUpdatedAt ?? 0
   return client
     .getQueriesData<OrderLists>(lists)
     .sort(([one], [other]) => readAt(other) - readAt(one))
     .flatMap(([, list]) => (list ? rowsOf(list) : []))
     .find((row) => row.orderId === orderId)
+}
+
+export function useListedOrder(orderId: string) {
+  const client = useQueryClient()
+  return useSyncExternalStore(
+    (changed) => client.getQueryCache().subscribe(notifyManager.batchCalls(changed)),
+    () => listedOrder(client, orderId),
+  )
 }
 
 export const useQuote = ({ amountCents, discountPct }: Price, isNeeded: boolean) =>

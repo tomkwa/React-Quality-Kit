@@ -6,7 +6,7 @@ const isId = /^[\da-f]{8}(-[\da-f]{4}){3}-[\da-f]{12}$/i
 
 export const Route = createFileRoute('/checkout/$orderId')({
   loader: ({ context, params, preload }) => {
-    if (!preload) prepareOrder(context.client, params.orderId)
+    if (!preload && isId.test(params.orderId)) prepareOrder(context.client, params.orderId)
   },
   component: CheckoutPage,
 })

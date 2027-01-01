@@ -14,7 +14,7 @@ const invoices = ['issued', 'issued', 'waiting', 'issued', 'stuck'] as const
 const oldOrders = () =>
   Array.from({ length: 1000 }, (_, index): [string, Stored] => [
     `ZAM-${String(index + 1).padStart(4, '0')}`,
-    { price: { amountCents: 5_000 + ((index * 7_919) % 90_000) }, note: notes[index % notes.length]!, invoice: invoices[index % invoices.length]! },
+    { price: { amountCents: 5_000 + ((index * 7_919) % 90_000), discountPct: 0 }, note: notes[index % notes.length]!, invoice: invoices[index % invoices.length]! },
   ])
 
 export const createState = () => ({ orders: new Map(oldOrders()) })

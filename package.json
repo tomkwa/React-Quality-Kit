@@ -15,7 +15,7 @@
     "policy:test": "node quality/test.mjs",
     "test:browser": "playwright test",
     "accept": "playwright test --config playwright.accept.config.ts",
-    "test:ci": "npm run api:check && npm test && playwright install --with-deps chromium webkit && npm run test:browser",
+    "test:ci": "npm run api:check && npm test && playwright install --with-deps chromium webkit && CI=1 npm run test:browser",
     "test": "node --test \"src/**/*.test.ts\" \"mock/**/*.test.ts\""
   },
   "dependencies": {

@@ -8,7 +8,7 @@ export function BackToList({ to, children }: { to: NonNullable<LinkProps['to']>;
   const link = useRef<HTMLAnchorElement>(null)
   useEscape(() => link.current?.click())
   const goBack = (event: MouseEvent) => {
-    if (!isListBefore || event.ctrlKey || event.metaKey || event.shiftKey) return
+    if (!isListBefore || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return
     event.preventDefault()
     const isSecondOfDoubleClick = event.detail > 1
     if (!isSecondOfDoubleClick) router.history.back()

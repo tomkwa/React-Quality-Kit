@@ -7,5 +7,5 @@ test('reads the filter from the address and drops nonsense', () => {
   for (const wrong of [{}, { q: '   ', invoice: 'toString' }, { q: 7, invoice: ['stuck'], page: '3' }]) {
     assert.deepEqual(filterOf(wrong), { q: undefined, invoice: undefined })
   }
-  assert.equal(filterOf({ q: 'x'.repeat(300) }).q?.length, 100)
+  assert.equal(filterOf({ q: `${'x'.repeat(100)}y` }).q, 'x'.repeat(100))
 })

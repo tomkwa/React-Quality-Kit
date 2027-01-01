@@ -1,17 +1,16 @@
 import type { ReactNode } from 'react'
-import { useCameFrom } from '@/integrations/useCameFrom'
 import { useRows } from '@/integrations/useRows'
 
 type Props<Row> = {
   label: string
   rows: Row[]
   pathOf: (row: Row) => string
+  cameFrom: string | undefined
   query: { isPlaceholderData: boolean; hasNextPage: boolean; isFetching: boolean; isFetchNextPageError: boolean; fetchNextPage: () => Promise<unknown> }
   children: (row: Row, link: { tabIndex: number }) => ReactNode
 }
 
-export function RowList<Row>({ label, rows, pathOf, query, children }: Props<Row>) {
-  const cameFrom = useCameFrom()
+export function RowList<Row>({ label, rows, pathOf, cameFrom, query, children }: Props<Row>) {
   const { setFrame, visible, firstInView, height } = useRows({
     id: 'rows',
     count: rows.length,

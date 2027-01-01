@@ -8,6 +8,7 @@ import { Label } from '@/components/ui/label'
 import { invoiceNames } from '@/domain/invoice'
 import { money } from '@/domain/money'
 import { filterOf, longestSearch, type OrderFilter } from '@/domain/orderFilter'
+import { useCameFrom } from '@/integrations/useCameFrom'
 import { useOrders, type OrderRow } from '@/queries/orders'
 
 type Query = ReturnType<typeof useOrders>
@@ -16,6 +17,7 @@ const pathOf = ({ orderId }: OrderRow) => `/orders/${encodeURIComponent(orderId)
 
 export function Orders({ filter }: { filter: OrderFilter }) {
   const orders = useOrders(filter)
+  const cameFrom = useCameFrom()
   return (
     <main className="mx-auto flex h-[calc(100dvh-var(--header))] max-w-5xl flex-col gap-4 px-6 pt-6">
       <div className="flex min-h-7 items-center justify-between gap-4">
@@ -25,7 +27,7 @@ export function Orders({ filter }: { filter: OrderFilter }) {
       <Filters filter={filter} />
       <Result orders={orders} />
       {orders.data && (
-        <RowList key={JSON.stringify(filter)} label="Zamówienia" rows={orders.data} pathOf={pathOf} query={orders}>
+        <RowList key={JSON.stringify(filter)} label="Zamówienia" rows={orders.data} pathOf={pathOf} cameFrom={cameFrom} query={orders}>
           {(row, link) => (
             <Link {...link} to="/orders/$orderId" params={{ orderId: row.orderId }} state={{ listBefore: '/orders' }} className={rowLook}>
               <Cells row={row} />
