@@ -75,7 +75,7 @@ test('the screen and the server agree on what they take', () => {
     const isTyped = parseCents((amountCents / 100).toFixed(2)) !== null
     assert.deepEqual(take({ amountCents }, `price ${amountCents}`), [isTyped, isTyped], `a price of ${amountCents}`)
   }
-  for (const discountPct of [...discounts, Math.max(...discounts) + 1]) {
+  for (const discountPct of [Math.min(...discounts) - 1, ...discounts, Math.max(...discounts) + 1]) {
     const isOffered = discounts.includes(discountPct)
     assert.deepEqual(take({ amountCents: 100, discountPct }, `discount ${discountPct}`), [isOffered, isOffered], `a discount of ${discountPct}%`)
   }
