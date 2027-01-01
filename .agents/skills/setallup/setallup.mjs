@@ -33,26 +33,36 @@ function git(...words) {
 }
 
 const noPush = 'no-push-to-the-template'
+const isTemplate = (address) => template.test(address)
+const remotes = () => git('remote').split('\n').filter(Boolean)
 const addresses = (remote, ...kind) => (git('remote', 'get-url', '--all', ...kind, remote) ?? '').split('\n')
-const leadsToTemplate = (remote, ...kind) => addresses(remote, ...kind).some((address) => template.test(address))
+
+function blockPush(remote) {
+  const ownAddresses = addresses(remote, '--push').filter((address) => !isTemplate(address))
+  git('config', '--unset-all', `remote.${remote}.pushurl`)
+  for (const address of ownAddresses.length ? ownAddresses : [noPush]) run(`Git: push of ${remote}`, ['git', 'config', '--add', `remote.${remote}.pushurl`, address])
+}
 
 // A push from the new application must not reach the template it was copied from. A repository around it belongs to somebody else.
 function separateFromTemplate() {
-  if (!git('--version')) return 'not installed, so there is no repository yet'
+  if (!git('--version')) {
+    if (existsSync(at('.git'))) throw Error('this copy has a Git repository, but the git program is missing')
+    return 'not installed, so there is no repository yet'
+  }
   const top = git('rev-parse', '--show-toplevel')
   if (!top) {
     run('Git repository', ['git', 'init', '--quiet', '--initial-branch=main'])
     return 'a new repository, nothing committed'
   }
   if (realpathSync(top) !== realpathSync(root)) return `part of the repository ${top}, which was left as it was`
-  const remotes = git('remote').split('\n').filter(Boolean)
-  for (const remote of remotes) {
-    if (leadsToTemplate(remote, '--push')) run(`Git: no push to the template through ${remote}`, ['git', 'config', '--replace-all', `remote.${remote}.pushurl`, noPush, '[Tt]omkwa/[Rr]eact-[Qq]uality-[Kk]it'])
-  }
-  if (leadsToTemplate('origin') && !remotes.includes('harness')) run('Git: the template is no longer origin', ['git', 'remote', 'rename', 'origin', 'harness'])
-  const copies = git('remote').split('\n').filter((remote) => remote && (leadsToTemplate(remote) || addresses(remote, '--push').includes(noPush)))
-  if (copies.length === 0) return 'left as it was'
-  return `no push to the template any more (remote ${copies.join(', ')}). ${git('remote', 'get-url', 'origin') ? 'Push to a repository of your own' : 'Add your own repository as "origin"'}`
+  const open = remotes().filter((remote) => addresses(remote, '--push').some(isTemplate))
+  open.forEach(blockPush)
+  const isOriginTemplate = addresses('origin').some(isTemplate) && addresses('origin', '--push').includes(noPush)
+  if (isOriginTemplate && !remotes().includes('harness')) run('Git: the template is no longer origin', ['git', 'remote', 'rename', 'origin', 'harness'])
+  const closed = remotes().filter((remote) => addresses(remote, '--push').includes(noPush))
+  if (open.length + closed.length === 0) return 'left as it was'
+  const isReady = remotes().some((remote) => !addresses(remote, '--push').includes(noPush))
+  return `no push to the template any more. ${isReady ? 'Your own remote is as it was' : 'Add your own repository as "origin"'}`
 }
 
 function nameTheApplication() {

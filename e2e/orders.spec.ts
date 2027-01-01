@@ -356,6 +356,43 @@ test('LIST-24 po kliknięciu w menu pierwsza strzałka w dół wchodzi na listę
   await expect(other).toBeFocused()
 })
 
+test('LIST-25 menu z otwartego zamówienia zaczyna listę od góry, a nie od ostatnio otwartego wiersza', async ({ page }) => {
+  await open(page)
+  await row(page, 'ZAM-0998').click()
+  await expect(note(page)).toBeVisible()
+  await page.getByRole('link', { name: 'Zamówienia', exact: true }).click()
+  await expect(rows(page).first()).toBeVisible()
+  await page.keyboard.press('ArrowDown')
+  await expect(row(page, 'ZAM-1000')).toBeFocused()
+})
+
+test('LIST-26 Esc wraca na listę zaraz po zapisaniu, choć fokus stoi na wyszarzonym przycisku', async ({ page }) => {
+  await open(page)
+  await row(page, 'ZAM-0998').click()
+  await note(page).fill('Oddzwonić')
+  await page.getByRole('button', { name: 'Zapisz notatkę' }).focus()
+  await page.keyboard.press('Enter')
+  await expect(page.getByText('Zapisano notatkę.')).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Zapisz notatkę' })).toBeFocused()
+  await page.keyboard.press('Escape')
+  await expect(row(page, 'ZAM-0998')).toBeFocused()
+  await expect(row(page, 'ZAM-0998')).toContainText('Oddzwonić')
+})
+
+test('LIST-27 ramkę fokusu w menu widać przy klawiaturze, a nie po kliknięciu ani dotknięciu', async ({ page }) => {
+  await open(page)
+  const menu = page.getByRole('link', { name: 'Zamówienia', exact: true })
+  const hasRing = () => menu.evaluate((link) => link.matches(':focus-visible'))
+  await menu.click()
+  await expect(menu).toBeFocused()
+  expect(await hasRing()).toBe(false)
+  await page.keyboard.press('ArrowDown')
+  await menu.focus()
+  await page.keyboard.press('Enter')
+  await expect(menu).toBeFocused()
+  expect(await hasRing()).toBe(true)
+})
+
 test('FAST-01 najechanie wczytuje szczegóły, więc kliknięcie pokazuje je bez czekania i bez drugiego pytania', async ({ page, isMobile }) => {
   test.skip(isMobile, 'iPad nie ma najechania')
   await open(page)
