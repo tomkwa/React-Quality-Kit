@@ -15,9 +15,10 @@ const apiClient = 'src/queries/api.ts'
 const routerRoot = 'src/routes/__root.tsx'
 const routeTree = 'src/routeTree.gen.ts'
 // The address of every page as an expression: /orders/$orderId also matches /orders/7 and the bare /orders/ before a number.
+// A page such as /$name would match every text with a slash, so only its links are checked.
 const pages = [...(existsSync(routeTree) ? readFileSync(routeTree, 'utf8') : '').matchAll(/fullPath: '(\/[^']+)'/gu)]
   .flatMap(([, path]) => [path, path.replace(/\/\$.*$/u, '')])
-  .filter(Boolean)
+  .filter((path) => path && !path.startsWith('/$'))
   .map((path) => new RegExp(`^${path.replace(/\/$/u, '').replace(/[.*+?^{}()|[\]\\]/gu, '\\$&').replace(/\$\w*/gu, '[^/]+')}$`, 'u'))
 const shared = ['components', 'hooks', 'integrations', 'queries', 'stores', 'domain'].map((layer) => `src/${layer}/**`)
 const languageTable = 'src/domain/language.ts'
@@ -282,7 +283,7 @@ const local = {
       const isPage = (path) => !isQuery && path !== '/' && pages.some((page) => page.test(path.replace(/(?<=.)\/$/u, '')))
       const check = (n) => {
         const path = pathIn(n)
-        if (path && isPage(path) && !isForServer(n)) reject(n)
+        if (path && isPage(path) && !isFileOrApi(path) && !isForServer(n)) reject(n)
       }
       const isWay = (name) => /^(?:to|from|href)$/u.test(name)
       return {

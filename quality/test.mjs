@@ -412,6 +412,7 @@ const cases = [
   ['address with a filter', below, "export const late='/orders?invoice=stuck'", 'components/late.ts'],
   ['valid files', null, "export const files=(name:string)=>['/logo.svg?v=2',`/icons/${name}.svg`,'/icons/sprite.svg#search']", 'components/files.ts'],
   ['valid link to a file', null, 'export const Help=()=><a href="/help.pdf">{1}</a>', 'components/help.tsx'],
+  ['valid file next to a page', null, "export const banner='/orders/banner.png'", 'components/banner.ts'],
   ['valid types and units', null, "export const isPdf=(type:string)=>type.endsWith('/pdf'); export const unit='/kg'", 'domain/units.ts'],
   ['valid start compared', null, "export const isStart=(path:string)=>path==='/'", 'integrations/isStart.ts'],
   ['valid key and address of the server', null, "export const query=(id:string)=>({queryKey:['/orders',id],url:'/orders'})", 'queries/key.ts'],
@@ -428,7 +429,7 @@ try {
   process.chdir(temp)
   write('tsconfig.json', JSON.stringify({ compilerOptions, include: ['src'] }))
   write('src/routes/__root.tsx', 'export const Route=1')
-  write('src/routeTree.gen.ts', "declare const tree: {\n  '/': { fullPath: '/' }\n  '/orders/': { fullPath: '/orders' }\n  '/orders/$orderId': { fullPath: '/orders/$orderId' }\n}")
+  write('src/routeTree.gen.ts', "declare const tree: {\n  '/': { fullPath: '/' }\n  '/orders/': { fullPath: '/orders' }\n  '/orders/$orderId': { fullPath: '/orders/$orderId' }\n  '/$name': { fullPath: '/$name' }\n}")
   write('src/domain/language.ts', "export const languages=['pl','en']")
   write('package.json', JSON.stringify({ name: 'fixture', private: true, dependencies: { next: '16.5.3' } }))
   write(
