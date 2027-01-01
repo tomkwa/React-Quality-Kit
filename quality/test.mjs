@@ -450,7 +450,7 @@ try {
   const hasLanguages = existsSync(languageTable)
   if (hasLanguages) {
     const { languages } = await import(pathToFileURL(languageTable))
-    const texts = (last) => `import {inLanguages} from './language'; export const texts=inLanguages({${languages.map((language, i) => `${language}:${i === languages.length - 1 ? last : "{title:'a',count:(n:number)=>`${n}`}"}`)}})`
+    const texts = (last) => `import {inLanguages} from './language'; export const texts=inLanguages({${languages.map((language, i) => `${JSON.stringify(language)}:${i === languages.length - 1 ? last : "{title:'a',count:(n:number)=>`${n}`}"}`)}})`
     copyFileSync(languageTable, 'src/domain/language.ts')
     write('src/domain/missing.ts', texts("{title:'a'}"))
     write('src/domain/surplus.ts', texts("{title:'a',count:()=>'',more:'b'}"))
