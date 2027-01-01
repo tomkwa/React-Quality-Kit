@@ -26,7 +26,7 @@ test('the fake API refuses what the contract refuses', () => {
   for (const wrong of [undefined, null, {}, { ...order, orderId: ' ' }, { ...order, amountCents: -500 }, { ...order, discountPct: 90 }, { ...order, extra: 1 }]) {
     assert.equal(send('POST', '/orders', wrong)[0], 400, JSON.stringify(wrong))
   }
-  assert.equal(send('GET', '/orders')[0], 404)
+  assert.equal(send('GET', '/boxes')[0], 404)
   assert.equal(send('GET', '/orders/%20')[0], 400)
   assert.equal(send('GET', `/orders/${'x'.repeat(129)}`)[0], 400)
 })

@@ -15,22 +15,27 @@ npm run dev
 
 Na Linuksie dodaj do instalacji przeglądarek `--with-deps`, bo potrzebują też bibliotek systemowych.
 
-Ekran wyceny i zakupu działa pod `http://localhost:5173` na atrapie API. Po zakupie prowadzi do zamówienia z notatką, czyli przykładu zmiany dokumentu. Z prawdziwym API uruchom `API_URL=http://127.0.0.1:3000 npm run dev`. Przykład pasuje do zamówień z szablonu [fastify-agent-harness](https://github.com/tomkwa/fastify-agent-harness). Na fizycznym iPadzie otwórz aplikację przez HTTPS, bo zwykłe `http://` z adresem w sieci lokalnej blokuje `crypto.randomUUID()`.
+Ekran wyceny i zakupu działa pod `http://localhost:5173` na atrapie API. Po zakupie prowadzi do zamówienia z notatką, czyli przykładu zmiany dokumentu. W menu jest też lista tysiąca zamówień, czyli przykład ekranu, który wczytuje dane na zapas. Z prawdziwym API uruchom `API_URL=http://127.0.0.1:3000 npm run dev`. Przykład pasuje do zamówień z szablonu [fastify-agent-harness](https://github.com/tomkwa/fastify-agent-harness), poza listą (`GET /orders`), którą zna na razie tylko atrapa. Na fizycznym iPadzie otwórz aplikację przez HTTPS, bo zwykłe `http://` z adresem w sieci lokalnej blokuje `crypto.randomUUID()`.
 
 | Polecenie | Co sprawdza lub robi |
 |---|---|
 | `npm run check` | Zgodność typów z `contract/openapi.json`, lint, typy, dostępność, warstwy, martwy kod, nagłówki zapisów w opisie API |
 | `npm test` | Czysta logika i zgodność atrapy z opisem API |
 | `npm run test:browser` | Scenariusze i próby zepsucia na desktopie (Chromium) i iPadzie (WebKit), z nagraniem w `reports/browser/` |
+| `npm run accept` | Odbiór: buduje bieżący commit i przechodzi po gotowej aplikacji scenariusze z `tmp/accept/`, z podpisanym nagraniem w `reports/accept/` |
 | `npm run policy:test` | Czy same reguły łapią to, co obiecują |
 | `npm run api:types` | Typy na nowo po zmianie opisu API |
-| `npm run test:ci` | Zgodność typów API, `npm test`, build i `test:browser`, razem z instalacją przeglądarek. Nie zastępuje `check` ani `policy:test` |
+| `npm run test:ci` | Zgodność typów API, `npm test` i `test:browser` na zbudowanej aplikacji, razem z instalacją przeglądarek. Nie zastępuje `check` ani `policy:test` |
 
 ### Nowa funkcja
 
-Agent dostaje w [AGENTS.md](AGENTS.md) krótkie zasady i listę prób zepsucia własnego ekranu: zgubiona odpowiedź, podwójne kliknięcie, cudza zmiana, wolna sieć, bzdury w adresie i podobne. Najpierw buduje ekran, potem próbuje go zepsuć w przeglądarce i poprawia przyczyny. Dwa przykłady pokazują styl, a nie obowiązkowy formularz: `src/features/OrderNote.tsx` zmienia dokument, `src/features/Checkout.tsx` tworzy nowy. Ich scenariusze są w `e2e/`.
+Agent dostaje w [AGENTS.md](AGENTS.md) krótkie zasady i listę prób zepsucia własnego ekranu: zgubiona odpowiedź, podwójne kliknięcie, cudza zmiana, wolna sieć, bzdury w adresie i podobne. Najpierw buduje ekran, potem próbuje go zepsuć w przeglądarce i poprawia przyczyny. Trzy przykłady pokazują styl, a nie obowiązkowy formularz: `src/features/OrderNote.tsx` zmienia dokument, `src/features/Checkout.tsx` tworzy nowy, a `src/features/Orders.tsx` to długa lista z filtrem. Aplikacja ma działać szybko jak program na komputerze, a jak to osiągnąć, opisuje [docs/architektura.md](docs/architektura.md). Ich scenariusze są w `e2e/`.
 
-Makieta to brudnopis ze zmyślonymi danymi w `tmp/`. Do niczego nie jest podłączona i znika po zbudowaniu funkcji.
+Makieta to brudnopis ze zmyślonymi danymi w `tmp/`. Do niczego nie jest podłączona i znika po odbiorze funkcji.
+
+### Odbiór
+
+Autor nie odbiera własnej pracy. Gotowy commit dostaje inny agent, najlepiej innego modelu, razem z opisem funkcji i makietą, ale bez raportu autora. Przechodzi po zbudowanej aplikacji jak użytkownik: główną drogę, najgroźniejsze awarie i sąsiednie ekrany. Do PR trafia tabela „co zrobiłem, co zobaczyłem, czego nie sprawdziłem”, werdykt „przyjęte” albo „do poprawy” i krótkie nagranie. Zmiana kodu po odbiorze oznacza nowy odbiór. O scaleniu decyduje właściciel. Kroki są w [AGENTS.md](AGENTS.md), rozdział „Acceptance”. Nagranie pokazuje treść ekranu, więc używaj tylko zmyślonych danych.
 
 ## 2. Dodaj do swojej aplikacji
 
@@ -83,6 +88,7 @@ Przykładowy workflow wykonuje `check`. Po opanowaniu ostrzeżeń można zastąp
 |---|---|
 | [AGENTS.md](AGENTS.md) | Instrukcje dla agentów po angielsku i lista prób zepsucia własnego ekranu |
 | [quality/eslint.config.mjs](quality/eslint.config.mjs) | Faktyczna konfiguracja z lokalnymi regułami |
+| [docs/architektura.md](docs/architektura.md) | Jak ma działać aplikacja: wczytywanie na zapas, pamięć danych, listy, kod w kawałkach |
 | [docs/kontrole.md](docs/kontrole.md) | Komendy, diagnostyka, kierunki importów, ograniczenia i wdrożenie |
 | [docs/narzedzia.md](docs/narzedzia.md) | React Doctor, React Scan, Vitest, Testing Library, Playwright, axe i Vercel |
 | [docs/graphify.md](docs/graphify.md) | Lokalny graf kodu, klastry i wyszukiwanie konsumentów |

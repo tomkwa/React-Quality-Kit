@@ -249,6 +249,10 @@ const cases = [
     }`,
     'integrations/good.ts',
   ],
+  ['list drawn outside an adapter', 'react-hooks/incompatible-library', `import {useVirtualizer} from '@tanstack/react-virtual'
+    export function useRows(count,frame){return useVirtualizer({count,estimateSize:()=>56,getScrollElement:()=>frame}).getVirtualItems()}`, 'features/rows.js', 1],
+  ['valid list adapter', null, `import {useVirtualizer} from '@tanstack/react-virtual'
+    export function useRows(count,frame){return useVirtualizer({count,estimateSize:()=>56,getScrollElement:()=>frame}).getVirtualItems()}`, 'integrations/rows.js'],
   [
     'valid namespace integration',
     null,

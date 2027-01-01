@@ -339,6 +339,8 @@ export default defineConfig([
     },
   },
   { files: ['src/components/ui/**'], rules: { '@typescript-eslint/consistent-type-imports': 'off' } },
+  // It warns that React Compiler skips a hook around TanStack Virtual. An adapter is where such a hook belongs.
+  { files: ['src/integrations/**'], rules: { 'react-hooks/incompatible-library': 'off' } },
   ...(existsSync(apiClient)
     ? [
         { files, rules: { 'project/one-client': 'error' } },

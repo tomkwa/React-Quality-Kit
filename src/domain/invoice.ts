@@ -6,4 +6,8 @@ const invoices = {
   stuck: (amount: string) => `Faktura na ${amount} wymaga pomocy obsługi.`,
 }
 
-export const invoiceText = ({ invoice, amountCents }: { invoice: keyof typeof invoices; amountCents: number }) => invoices[invoice](money(amountCents))
+export type Invoice = keyof typeof invoices
+
+export const invoiceNames: Record<Invoice, string> = { issued: 'Wystawiona', waiting: 'W trakcie', stuck: 'Wymaga pomocy' }
+
+export const invoiceText = ({ invoice, amountCents }: { invoice: Invoice; amountCents: number }) => invoices[invoice](money(amountCents))

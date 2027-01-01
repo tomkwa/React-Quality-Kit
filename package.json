@@ -14,7 +14,8 @@
     "check": "npm run api:check && node quality/run.mjs check",
     "policy:test": "node quality/test.mjs",
     "test:browser": "playwright test",
-    "test:ci": "npm run api:check && npm test && npm run build && playwright install --with-deps chromium webkit && npm run test:browser",
+    "accept": "playwright test --config playwright.accept.config.ts",
+    "test:ci": "npm run api:check && npm test && playwright install --with-deps chromium webkit && CI=1 npm run test:browser",
     "test": "node --test \"src/**/*.test.ts\" \"mock/**/*.test.ts\""
   },
   "dependencies": {
@@ -22,6 +23,7 @@
     "@fontsource-variable/geist": "6.0.0",
     "@tanstack/react-query": "5.108.8",
     "@tanstack/react-router": "1.171.0",
+    "@tanstack/react-virtual": "3.15.4",
     "class-variance-authority": "0.7.1",
     "cn": "0.5.2",
     "openapi-fetch": "0.17.0",

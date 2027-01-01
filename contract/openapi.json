@@ -38,6 +38,35 @@
             "type": "string"
           }
         }
+      },
+      "OrderRow": {
+        "type": "object",
+        "required": [
+          "orderId",
+          "amountCents",
+          "note",
+          "invoice"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "orderId": {
+            "type": "string"
+          },
+          "amountCents": {
+            "type": "integer"
+          },
+          "note": {
+            "type": "string"
+          },
+          "invoice": {
+            "type": "string",
+            "enum": [
+              "issued",
+              "waiting",
+              "stuck"
+            ]
+          }
+        }
       }
     },
     "parameters": {
@@ -78,6 +107,72 @@
   },
   "paths": {
     "/orders": {
+      "get": {
+        "description": "The newest first. A page starts after the last order of the one before it, so an order added in the meantime moves nothing.",
+        "parameters": [
+          {
+            "name": "q",
+            "in": "query",
+            "description": "A part of the number or of the note.",
+            "schema": {
+              "type": "string",
+              "maxLength": 100
+            }
+          },
+          {
+            "name": "invoice",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "issued",
+                "waiting",
+                "stuck"
+              ]
+            }
+          },
+          {
+            "name": "after",
+            "in": "query",
+            "description": "What the page before gave as next.",
+            "schema": {
+              "type": "string",
+              "maxLength": 128
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "One page of orders",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "orders",
+                    "next"
+                  ],
+                  "additionalProperties": false,
+                  "properties": {
+                    "orders": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/OrderRow"
+                      }
+                    },
+                    "next": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
       "post": {
         "parameters": [
           {

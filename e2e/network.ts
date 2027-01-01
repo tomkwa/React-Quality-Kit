@@ -58,3 +58,24 @@ export const clickTwice = (page: Page, name: string) =>
     button.click()
     button.click()
   })
+
+// Every read that leaves the page counts, also one that a scenario holds back or refuses.
+export function countReads(page: Page, address: RegExp) {
+  const reads: string[] = []
+  page.on('request', (request) => {
+    const { pathname, search } = new URL(request.url())
+    if (request.method() === 'GET' && address.test(pathname + search)) reads.push(pathname + search)
+  })
+  return reads
+}
+
+// From now on the server says nothing until the scenario lets it.
+export async function holdReads(page: Page, address: RegExp | string) {
+  const answer = gate()
+  await page.route(address, async (route) => {
+    if (route.request().method() !== 'GET') return route.fallback()
+    await answer.opened
+    await route.continue().catch(() => {})
+  })
+  return answer.open
+}

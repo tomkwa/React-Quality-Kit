@@ -5,17 +5,30 @@ Applies to this application's React and TypeScript source under `src/`. Follow t
 ## API and fake API
 
 - `contract/openapi.json` is the only description of the API. After changing it run `npm run api:types`. Never edit `src/queries/api.gen.ts` or `src/routeTree.gen.ts` by hand.
-- `npm run dev` uses the fake API in `mock/handlers.ts`. `mock/api.ts` keeps the agreement by itself: it checks every request and answer against the contract, numbers saves, compares versions and undoes a refused save. A handler is a `case` named like the contract, such as `'PUT /orders/{orderId}/note'`. It gets `params`, `query`, `body` and `state`. A read returns the data without `version`, or `undefined` when there is no such record, a list adds `versionOf('/orders/7')` to each document in it. A write changes `state` and returns nothing, or returns the code of the rule that refused it, such as `'TOO_MANY'`. Keep fake data in `createState`: every browser test starts with its own copy. `API_URL=http://127.0.0.1:3000 npm run dev` uses a real one.
+- `npm run dev` uses the fake API in `mock/handlers.ts`. `mock/api.ts` keeps the agreement by itself: it checks every request and answer against the contract, numbers saves, compares versions and undoes a refused save. A handler is a `case` named like the contract, such as `'PUT /orders/{orderId}/note'`. It gets `params`, `query`, `body` and `state`. A read returns the data without `version`, or `undefined` when there is no such record, a list whose rows have a `version` adds `versionOf('/orders/7')` to each of them. A write changes `state` and returns nothing, or returns the code of the rule that refused it, such as `'TOO_MANY'`. Keep fake data in `createState`: every browser test starts with its own copy. `API_URL=http://127.0.0.1:3000 npm run dev` uses a real one.
 - Without a connection every request fails at once and the screen says so. `networkMode: 'always'` and `retry: false` in `src/main.tsx` do that. The TanStack defaults wait and repeat in silence.
 - `answer(api.GET(...))` gives the data. Every answer that is not a success throws `ApiError`, so there is no `error` to check. `isRefusal(error)` is true below 500: the server has decided. Nothing was saved, except at 410: this save was done, but its record has been removed since. One more exception: 401, 403 or 429 to a repeat, or to the read that checks an attempt, says nothing about the first attempt. Any other error, also 500 or a lost connection, means that nobody knows.
 - The part of the address after `?` is read as plain text, so `?order=1001` gives `'1001'`. Read it in `validateSearch` with a default for nonsense.
-- A mockup is a throwaway draft with invented data in `tmp/`. It is connected to nothing, its code is never copied, and it is deleted once the feature is built.
+- A mockup is a throwaway draft with invented data in `tmp/`. It is connected to nothing, its code is never copied, and it is deleted once the feature is accepted.
 
 ## Samples
 
-`src/features/OrderNote.tsx` changes an existing record and `src/features/Checkout.tsx` creates a new one. Their scenarios are in `e2e/`, with helpers for lost, late and refused answers in `e2e/network.ts`. They show the style and one way to number a save. In both, `stageOf` decides in one place what is known about the record, before any part of the screen is drawn. A save whose end nobody knows has two ways out: repeat it, or give it up. Giving up first reads the record, and the form opens only when it is known that nothing was saved. Take what fits your screen and do not bend the screen to fit them.
+`src/features/OrderNote.tsx` changes an existing record, `src/features/Checkout.tsx` creates a new one and `src/features/Orders.tsx` is a long list with a filter. Their scenarios are in `e2e/`, with helpers for lost, late and refused answers in `e2e/network.ts`. They show the style and one way to number a save. In the first two, `stageOf` decides in one place what is known about the record, before any part of the screen is drawn. A save whose end nobody knows has two ways out: repeat it, or give it up. Giving up first reads the record, and the form opens only when it is known that nothing was saved. Take what fits your screen and do not bend the screen to fit them.
 
 A write requires the header `Idempotency-Key`: the number of one decision, the same when it is repeated. Every write under an address with an ID in it also requires `If-Match` with the version the person saw. Reads and writes return the whole record with `version`. `node quality/run.mjs contract` checks that the contract asks for them.
+
+## Fast like a desktop program
+
+A click shows something at once, going back is instant, waiting for the server happens in the background. Reasons and numbers are in `docs/architektura.md`.
+
+1. **Ask before the click.** Every place to go is a `Link`. Hover, keyboard focus and touch start the `loader` of its route. A route whose screen reads something known from the address has a loader that starts all those reads side by side, with the same query options as the screen: `prepareOrder(context.client, params.orderId)`. The loader returns no promise. A returned promise holds the click back until the server answers.
+2. **Never clear the screen.** The menu stays. While a record is on its way, show what the list already knows about it (`useListedOrder`). While a new filter is on its way, keep the old rows, dimmed, with a text that says so (`keepPreviousData`). What is not known yet cannot be edited.
+3. **Memory first, server behind it.** The defaults are in `src/main.tsx`. Kept data is shown at once also when it is old, so `staleTime` saves requests and does not make a screen faster. 30 seconds for lists. 5 seconds and `refetchOnWindowFocus: 'always'` for a record that somebody may change. 0 for a price or a limit the person decides by.
+4. **After a save, one function per record** stops the reads under way, puts the answer into the record and into its row in every list, then invalidates the lists without waiting for them. Skip the lists only when they neither show, search nor sort by what has changed. See `show` in `src/queries/orders.ts`.
+5. **A list** keeps its filter in the address, loads pages by the last row and not by a page number, and draws only visible rows (`RowList`). `validateSearch` returns every key, also when it is `undefined`: a key it leaves out comes back to the screen as raw text.
+6. **Going back** returns to the same filter, place and row. A row's `Link` leaves the address of its list in the state of the new entry (`state={{ listBefore: '/orders' }}`), so the way back is known also after a reload or after Back from another screen. With it `BackToList` goes one step back, without it, it is a plain link. Arrows move between rows, Enter opens, Esc goes back.
+7. `preload="render"` only for the one to three main places in the menu.
+8. Never say "saved" before the server does. Never keep data on the disk of the computer.
 
 ## Write, then try to break it
 
@@ -35,7 +48,8 @@ When the screen works, you are half way. Now be the person who wants to prove th
 12. Two rows saved at once, one refused. Is each message in its own row?
 13. How many subscriptions are open after changing the shop three times and after leaving?
 14. A comma in a price, an empty number, a text that is not a number, a value over the limit. On an iPad: tap a number and type over it.
-15. Read your code once more: which value is kept although it could be computed, which copy can go stale, which key misses something that changes the answer?
+15. Hold back every answer of the server. Hover, then click: is the record there, after how many requests? Click without hovering: what does the screen show while it waits, and does the menu stay? Save, then go back: does the list show the change, the same filter and the same place?
+16. Read your code once more: which value is kept although it could be computed, which copy can go stale, which key misses something that changes the answer?
 
 ## Rules the checks hold you to
 
@@ -49,13 +63,32 @@ When the screen works, you are half way. Now be the person who wants to prove th
 
 ## Before you hand it over
 
-1. Read the closest feature first and reuse what it uses. Limit the change to the task.
+1. Read the closest feature first and reuse what it uses. When two screens need the same thing, move it to a shared place instead of copying it, and check the first screen again. Limit the change to the task.
 2. Turn the points of the list that this screen can really meet into scenarios in `e2e/`, and rules without a screen into unit tests. A scenario checks the effect, not only the message.
 3. Run `npm run api:check`, `node quality/run.mjs strict`, `npm test`, `npm run build` and `npm run test:browser`. In an application that only installed the kit, run `node quality/run.mjs check` and its own tests. For a change in `quality/` also run `node quality/test.mjs`. Do not change versions, thresholds, ignore lists or CI to get a feature through.
 4. Report what changed, what you ran, the breaking list and what you did not check. Never send private code or credentials outside.
 
+## Acceptance
+
+Nobody accepts their own work. When everything above is done and committed, give the commit to another agent, of another model if there is one. It gets the description of the feature with the decisions of the owner, the approved mockup, the commit and this section. It does not get your report, your list of tests or your opinion.
+
+If you are the one who accepts:
+
+1. Work in a clean checkout of that commit. Write only in `tmp/`, the recordings go to `reports/` by themselves. You judge, the author corrects.
+2. Before you open the code or the tests, write down from the description what a person must be able to do and see. That list is what you check. Later the code may explain what you see, but it does not replace seeing it.
+3. Walk through it as that person, in `tmp/accept/*.spec.ts`, with `test` and `expect` from `../../e2e/test.ts` and the helpers from `../../e2e/network.ts`. One test is one story: the main way from the menu to the end, then the two or three failures that would cost the most here, then the neighbouring screens that the change could have broken. Every `test.step` is a caption on the recording, in the language of the owner and at most 50 characters long, so that it fits on an iPad: what I do and what should happen. The main way takes at most a minute. Invented data only.
+4. `npm run accept` builds the commit and walks through the built application on a desktop and on an iPad held both ways, with a recording in `reports/accept/`. `CI=1 npm run test:browser` runs all scenarios against the built application. When a real server already has the feature, walk with `API_URL=http://127.0.0.1:3000 npm run accept` too.
+5. Look at the recording or at pictures of each step. A green test does not see a text that is cut off, covered or misleading.
+6. When a step fails, find out whether the application or your walk is wrong before you report it.
+7. Report the commit, a table with what I did, what I saw and the result, then what I did not check. Write it in the language of the owner and end with one verdict: accepted or to correct. An unmet point of the description, lost or doubled data, or a screen that says something untrue is always to correct. Name the remarks that do not stop the work separately.
+
+The author turns every defect into a scenario in `e2e/`, sees it fail, and corrects the cause. Any later change of the code needs an acceptance of the new commit. The report and one short recording of the main way go into the pull request. GitHub takes a recording only by dragging the file into the description in a browser, so without one give the owner its path. The owner decides about the merge.
+
+An application that only installed the kit has no `npm run accept`. Build it, serve the build and keep the same order with its own browser tests.
+
 ## Guides
 
+- `docs/architektura.md` — how the application should feel: loading ahead, memory, lists, code in pieces.
 - `docs/kontrole.md` — automatic checks, enforcement levels, architecture and CI.
 - `docs/narzedzia.md` — React Doctor, React Scan, Testing Library, Playwright, axe and Vercel.
 - `docs/graphify.md` — optional local code graph and impact analysis.

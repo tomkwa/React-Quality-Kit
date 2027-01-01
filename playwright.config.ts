@@ -2,6 +2,9 @@ import { defineConfig, devices } from '@playwright/test'
 
 const port = process.env.PORT ?? '5173'
 const url = `http://localhost:${port}`
+const serve = `--port ${port} --strictPort`
+
+export const built = { command: `npm run build && npx vite preview ${serve}`, url, reuseExistingServer: false, timeout: 180_000 }
 
 export default defineConfig({
   testDir: 'e2e',
@@ -14,5 +17,5 @@ export default defineConfig({
     { name: 'ipad-poziomo', use: devices['iPad Pro 11 landscape'] },
     { name: 'ipad-pionowo', use: devices['iPad Pro 11'] },
   ],
-  webServer: { command: `npm run dev -- --port ${port} --strictPort`, url, reuseExistingServer: false },
+  webServer: process.env.CI ? built : { command: `npm run dev -- ${serve}`, url, reuseExistingServer: false },
 })
