@@ -2,6 +2,8 @@ import * as React from "react"
 import { Dialog as DialogPrimitive } from "@base-ui/react/dialog"
 import { Button } from "@/components/ui/button"
 import { Icon } from "@/components/ui/icon"
+import { useTexts } from "@/integrations/language"
+import { texts } from "./dialog.texts"
 
 function Dialog({
   open,
@@ -16,6 +18,7 @@ function Dialog({
   footer: React.ReactNode
   children: React.ReactNode
 }) {
+  const t = useTexts(texts)
   return (
     <DialogPrimitive.Root open={open} disablePointerDismissal onOpenChange={(isOpen) => !isOpen && onClose()}>
       <DialogPrimitive.Portal>
@@ -30,7 +33,7 @@ function Dialog({
           <div className="grid min-h-0 flex-1 gap-4 overflow-y-auto px-5 py-4">{children}</div>
           <div className="flex shrink-0 flex-wrap justify-end gap-2.5 border-t bg-muted/50 px-5 py-3.5">{footer}</div>
           <DialogPrimitive.Close
-            aria-label="Zamknij okno"
+            aria-label={t.close}
             render={<Button variant="ghost" className="absolute top-2.5 right-3 size-11" />}
           >
             <Icon name="close" />

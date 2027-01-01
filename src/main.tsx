@@ -4,6 +4,7 @@ import { createRouter, RouterProvider, stringifySearchWith } from '@tanstack/rea
 import { createRoot } from 'react-dom/client'
 import { ScreenProblem, ScreenWait } from './components/ScreenState'
 import './index.css'
+import { startLanguage } from './integrations/language'
 import { routeTree } from './routeTree.gen'
 
 const client = new QueryClient({
@@ -34,6 +35,8 @@ declare module '@tanstack/react-router' {
     router: typeof router
   }
 }
+
+startLanguage()
 
 const root = document.getElementById('root')
 if (root)

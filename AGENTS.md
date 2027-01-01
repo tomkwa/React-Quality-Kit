@@ -28,7 +28,19 @@ A click shows something at once, going back is instant, waiting for the server h
 5. **A list** keeps its filter in the address, loads pages by the last row and not by a page number, and draws only visible rows (`RowList`). `validateSearch` returns every key, also when it is `undefined`: a key it leaves out comes back to the screen as raw text.
 6. **Going back** returns to the same filter, place and row. A row's `Link` leaves the address of its list in the state of the new entry (`state={{ listBefore: '/orders' }}`), so the way back is known also after a reload or after Back from another screen. With it `BackToList` goes one step back, without it, it is a plain link. Arrows move between rows, also right after a click in the menu. Enter opens, Esc goes back.
 7. `preload="render"` only for the one to three main places in the menu.
-8. Never say "saved" before the server does. Never keep data on the disk of the computer.
+8. Never say "saved" before the server does. Never keep data on the disk of the computer. The chosen language is the only thing kept there.
+
+## Languages
+
+Every text for people exists in every language of the application, from the first screen on. The table of languages is `src/domain/language.ts`, the first one is the default.
+
+1. **Texts live next to their screen**, in `Orders.texts.ts` beside `Orders.tsx`: `export const texts = inLanguages({ pl: {…}, en: {…} })`. A missing or a surplus text in any language is a type error. The screen takes them with `const t = useTexts(texts)` from `src/integrations/language.ts` and shows `{t.title}`. Labels such as `aria-label` and `placeholder` are texts too. The rule `project/texts-in-languages` stops most texts written anywhere else in `src/`, but not a single word kept in a variable, so look for those yourself.
+2. **Write whole sentences.** What changes inside goes in as a parameter, because the order of words differs. The first language gives its type, `(orderId: string) => …`, the others only its name, `(orderId) => …`. Never glue a sentence from pieces, never translate word for word, and do not reuse one text in two places only because the Polish is the same.
+3. **Keep the fact, not the sentence.** State, `src/domain` and the server give a code, such as `'tooMuch'` or the status 403. The sentence is chosen while drawing. That is why a message already on the screen changes its language too.
+4. **Numbers, money and dates** are formatted in `src/domain/`, nowhere else. A screen asks for its language: `moneyIn(useLanguage())` from `src/domain/money.ts`. **Plurals** belong to the sentence, so the file with texts makes them, once for each language: `const pl = pluralIn('pl')`, then `pl(count, { one, few, many, other })`. See `OrderNote.texts.ts`. The currency belongs to the amount, not to the language. What a person types is read the same way in every language, and what could mean two things is refused.
+5. **Changing the language is not a move to another screen.** No reload, no request, typed text and the place in a list stay. What people wrote, such as notes and names, is never translated.
+6. The title of the browser tab is the name of the application from `index.html`, the same in every language.
+7. A new language: add its two-letter code to `src/domain/language.ts`. The type check then lists every file in `src/` that misses it. Two things in `e2e/` are up to you: its words for "saved" and "load again" in `test.ts`, because the checks of every screen look for them, and a walk through the main screens in this language in `language.spec.ts`.
 
 ## Write, then try to break it
 

@@ -1,10 +1,24 @@
-const format = new Intl.NumberFormat('pl-PL', { style: 'currency', currency: 'PLN' })
-const maximum = 2_147_483_647
+import { locales, type Language } from './language.ts'
+
+export const maximum = 2_147_483_647
 const amount = /^(\d+)(?:[.,](\d{1,2}))?$/
 
-export const money = (cents: number) => format.format(cents / 100)
+function formatsOf(language: Language) {
+  const shown = new Intl.NumberFormat(locales[language], { style: 'currency', currency: 'PLN' })
+  const typed = new Intl.NumberFormat(locales[language], { useGrouping: false, minimumFractionDigits: 2 })
+  return {
+    money: (cents: number) => shown.format(cents / 100),
+    typedMoney: (cents: number) => typed.format(cents / 100),
+  }
+}
 
-export const textOfCents = (cents: number) => (cents / 100).toFixed(2).replace('.', ',')
+const made = new Map<Language, ReturnType<typeof formatsOf>>()
+
+export function moneyIn(language: Language) {
+  const formats = made.get(language) ?? formatsOf(language)
+  made.set(language, formats)
+  return formats
+}
 
 const centsIn = (text: string) => {
   const match = amount.exec(text.replace(/\s/g, ''))
@@ -18,5 +32,5 @@ export function parseCents(text: string): number | null {
 
 export function problemOfPrice(text: string) {
   if (text === '' || parseCents(text) !== null) return null
-  return centsIn(text) > maximum ? `Najwyżej ${money(maximum)}.` : 'Podaj kwotę, na przykład 45,50.'
+  return centsIn(text) > maximum ? ('tooMuch' as const) : ('notAnAmount' as const)
 }

@@ -42,13 +42,22 @@ Dwie liczby robią różne rzeczy. `gcTime` mówi, jak długo dane zostają w pa
 - Strzałki chodzą po wierszach, także zaraz po kliknięciu listy w menu. Kliknięcie w menu zaczyna listę od góry, także gdy ktoś już na niej jest, a powrót od ostatniego wiersza. Safari samo nie zaznacza klikniętego linku, więc robi to `Shell`. Enter otwiera, Esc wraca. Esc w otwartym oknie zamyka tylko okno.
 - Szukanie w przeglądarce (Ctrl+F) nie widzi wierszy, których nie narysowano, więc długa lista potrzebuje własnego szukania.
 
-## 4. Kod w kawałkach
+## 4. Języki
+
+Aplikacja mówi po polsku i po angielsku. Przy pierwszym wejściu bierze język przeglądarki, potem pamięta wybór z menu, także w innych kartach. Gdy przeglądarka blokuje pamięć strony, wybór działa do odświeżenia i tylko w tej karcie. Język nie jest w adresie, więc link otwiera się każdemu w jego języku.
+
+- Teksty leżą obok ekranu, w pliku `*.texts.ts`, we wszystkich językach naraz. Przeglądarka pobiera je razem z ekranem, więc zmiana języka niczego nie wczytuje i nie może się nie udać.
+- Nie ma osobnej biblioteki. Brak tłumaczenia pokazuje TypeScript, a odmianę („1 znak, 2 znaki, 5 znaków”) i zapis kwot zna przeglądarka (`Intl`).
+- Gdy języków będzie więcej niż cztery albo teksty ma poprawiać ktoś spoza kodu, rozważ bibliotekę z plikami dla tłumaczy i wczytywaniem jednego języka. Ekrany nadal pytają wtedy tylko `useTexts`.
+- Zasady pisania są w `AGENTS.md`, rozdział „Languages”. Pilnuje ich reguła `project/texts-in-languages`.
+
+## 5. Kod w kawałkach
 
 Każdy ekran jest osobnym plikiem (`autoCodeSplitting`). `loader` piszesz w pliku trasy, a zapytania w `src/queries/`. Build sam dołącza je do pliku, który przeglądarka pobiera na starcie, więc dane i kod ekranu jadą równocześnie. Główne miejsca w menu mają `preload="render"`: ich kod i dane wczytują się zaraz po starcie. Zostaw to dla jednego do trzech najczęstszych miejsc, bo każde to dodatkowe zapytanie na starcie.
 
 Po wdrożeniu nowej wersji otwarta karta może prosić o kawałek, którego już nie ma. Router odświeża wtedy stronę sam, raz. Gdy to nie pomoże, ekran mówi, że nie udało się go otworzyć. Odświeżenie zapomina niedokończone zapisy, dlatego serwer powinien trzymać pliki poprzedniej wersji co najmniej przez dzień.
 
-## 5. Czego nie robimy
+## 6. Czego nie robimy
 
 | Pomysł | Dlaczego nie |
 |---|---|
@@ -59,6 +68,6 @@ Po wdrożeniu nowej wersji otwarta karta może prosić o kawałek, którego już
 
 Na później: instalacja jako osobne okno, zmiany innych osób na żywo, blokada dokumentu w czasie edycji.
 
-## 6. Jak to sprawdzić
+## 7. Jak to sprawdzić
 
 Nie mierz milisekund w testach, bo zależą od komputera. Zatrzymaj odpowiedzi serwera (`holdReads` w `e2e/network.ts`) i sprawdź, co widać oraz ile zapytań wyszło (`countReads`). Scenariusze `FAST-…` i `LIST-…` w `e2e/orders.spec.ts` są wzorem.

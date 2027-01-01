@@ -19,7 +19,7 @@ npm run dev
 
 Na Linuksie dodaj do instalacji przeglądarek `--with-deps`, bo potrzebują też bibliotek systemowych.
 
-Ekran wyceny i zakupu działa pod `http://localhost:5173` na atrapie API. Po zakupie prowadzi do zamówienia z notatką, czyli przykładu zmiany dokumentu. W menu jest też lista tysiąca zamówień, czyli przykład ekranu, który wczytuje dane na zapas. Z prawdziwym API uruchom `API_URL=http://127.0.0.1:3000 npm run dev`. Przykład pasuje do zamówień z szablonu [fastify-agent-harness](https://github.com/tomkwa/fastify-agent-harness), poza listą (`GET /orders`), którą zna na razie tylko atrapa. Na fizycznym iPadzie otwórz aplikację przez HTTPS, bo zwykłe `http://` z adresem w sieci lokalnej blokuje `crypto.randomUUID()`.
+Ekran wyceny i zakupu działa pod `http://localhost:5173` na atrapie API. Po zakupie prowadzi do zamówienia z notatką, czyli przykładu zmiany dokumentu. W menu jest też lista tysiąca zamówień, czyli przykład ekranu, który wczytuje dane na zapas, i wybór języka: polski albo angielski. Z prawdziwym API uruchom `API_URL=http://127.0.0.1:3000 npm run dev`. Przykład pasuje do zamówień z szablonu [fastify-agent-harness](https://github.com/tomkwa/fastify-agent-harness), poza listą (`GET /orders`), którą zna na razie tylko atrapa. Na fizycznym iPadzie otwórz aplikację przez HTTPS, bo zwykłe `http://` z adresem w sieci lokalnej blokuje `crypto.randomUUID()`.
 
 | Polecenie | Co sprawdza lub robi |
 |---|---|

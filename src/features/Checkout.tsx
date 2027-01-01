@@ -1,5 +1,6 @@
 import { useId, useState, type FormEvent } from 'react'
 import { Link, useNavigate } from '@tanstack/react-router'
+import { InvoiceText } from '@/components/InvoiceText'
 import { LeaveGuard } from '@/components/LeaveGuard'
 import { LoadProblem } from '@/components/LoadProblem'
 import { Notice } from '@/components/Notice'
@@ -7,9 +8,11 @@ import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
-import { invoiceText } from '@/domain/invoice'
-import { money, parseCents, problemOfPrice, textOfCents } from '@/domain/money'
+import { maximum, moneyIn, parseCents, problemOfPrice } from '@/domain/money'
+import { reasonOf } from '@/domain/refusal'
+import { useLanguage, useTexts } from '@/integrations/language'
 import { useNewOrder, useOrder, useQuote, type Order } from '@/queries/orders'
+import { texts } from './Checkout.texts'
 
 type Save = ReturnType<typeof useNewOrder>
 
@@ -29,6 +32,7 @@ function stageOf(order: Order | null | undefined, save: Save) {
 const knownWithoutReading = new Set(['unsure', 'gone', 'placed'])
 
 export function Checkout({ orderId }: { orderId: string }) {
+  const t = useTexts(texts)
   const order = useOrder(orderId)
   const save = useNewOrder(orderId)
   const stage = stageOf(order.data, save)
@@ -38,30 +42,23 @@ export function Checkout({ orderId }: { orderId: string }) {
     <main className="mx-auto grid max-w-3xl gap-6 p-6">
       {!knownWithoutReading.has(stage) && <Reading order={order} />}
       {hasForm && <OrderForm save={save} form={form} />}
-      {!hasForm && stage !== 'unread' && <Result {...outcomes[stage]} order={stage === 'gone' ? null : (order.data ?? save.saved)} />}
-      <LeaveGuard isUnsafe={hasForm && form.isTouched} warning={warnings[stage === 'unsure' ? 'unsure' : 'open']} />
+      {!hasForm && stage !== 'unread' && <Result outcome={stage} order={stage === 'gone' ? null : (order.data ?? save.saved)} />}
+      <LeaveGuard isUnsafe={hasForm && form.isTouched} warning={t.leaving[stage === 'unsure' ? 'unsure' : 'open']} />
     </main>
   )
 }
 
 function Reading({ order }: { order: ReturnType<typeof useOrder> }) {
-  if (order.isPending) return <Notice tone="wait">Wczytuję…</Notice>
-  return order.isError && <LoadProblem text="Nie udało się sprawdzić zamówienia." query={order} />
+  const t = useTexts(texts)
+  if (order.isPending) return <Notice tone="wait">{t.loading}</Notice>
+  return order.isError && <LoadProblem text={t.notRead} query={order} />
 }
 
-const warnings = {
-  unsure: 'Nie wiemy jeszcze, czy zamówienie doszło. Pod tym adresem sprawdzisz to później.',
-  open: 'Zamówienie nie jest złożone. Po wyjściu cena i rabat mogą przepaść.',
-}
+const tones = { placed: 'good', taken: 'error', found: 'good', gone: 'error' } as const
 
-const outcomes = {
-  placed: { title: 'Zamówienie przyjęte', text: 'Zamówienie przyjęte.', isBad: false },
-  taken: { title: 'To zamówienie już było', text: 'Pod tym numerem jest już zamówienie z inną ceną. Nowej ceny nie zapisano, zacznij nowe.', isBad: true },
-  found: { title: 'To zamówienie już jest', text: 'Pod tym numerem jest już zamówienie. Żeby zamówić coś innego, zacznij nowe.', isBad: false },
-  gone: { title: 'Zamówienie usunięte', text: 'Zamówienie doszło, ale ktoś je potem usunął. Żeby zamówić jeszcze raz, zacznij nowe.', isBad: true },
-}
-
-function Result({ title, text, isBad, order }: { title: string; text: string; isBad: boolean; order: Order | null | undefined }) {
+function Result({ outcome, order }: { outcome: keyof typeof tones; order: Order | null | undefined }) {
+  const t = useTexts(texts)
+  const { title, text } = t.outcomes[outcome]
   const navigate = useNavigate()
   const startNew = () => {
     navigate(placeNew()).catch(reportError)
@@ -74,14 +71,16 @@ function Result({ title, text, isBad, order }: { title: string; text: string; is
         </CardTitle>
       </CardHeader>
       <CardContent className="grid justify-items-start gap-6">
-        <Notice tone={isBad ? 'error' : 'good'}>{order ? `${text} ${invoiceText(order)}` : text}</Notice>
+        <Notice tone={tones[outcome]}>
+          {text} {order && <InvoiceText {...order} />}
+        </Notice>
         {order && (
           <Link to="/orders/$orderId" params={{ orderId: order.orderId }} className="flex min-h-11 items-center underline underline-offset-4">
-            Zobacz zamówienie
+            {t.seeOrder}
           </Link>
         )}
         <Button type="button" variant="outline" size="lg" onClick={startNew}>
-          Nowe zamówienie
+          {t.startNew}
         </Button>
       </CardContent>
     </Card>
@@ -89,7 +88,8 @@ function Result({ title, text, isBad, order }: { title: string; text: string; is
 }
 
 function useOrderForm(save: Save, canEdit: boolean) {
-  const [price, setPrice] = useState(() => (save.unsaved ? textOfCents(save.unsaved.amountCents) : ''))
+  const { typedMoney } = moneyIn(useLanguage())
+  const [price, setPrice] = useState(() => (save.unsaved ? typedMoney(save.unsaved.amountCents) : ''))
   const [discount, setDiscount] = useState(() => String(save.unsaved?.discountPct ?? 0))
   const amountCents = parseCents(price)
   const discountPct = Number(discount)
@@ -118,19 +118,20 @@ function useOrderForm(save: Save, canEdit: boolean) {
 }
 
 function OrderForm({ save, form }: { save: Save; form: ReturnType<typeof useOrderForm> }) {
+  const t = useTexts(texts)
   const id = useId()
   return (
     <Card>
       <CardHeader>
         <CardTitle>
-          <h1>Nowe zamówienie</h1>
+          <h1>{t.title}</h1>
         </CardTitle>
       </CardHeader>
       <CardContent>
         <form onSubmit={form.submit} className="grid gap-6">
           <fieldset disabled={form.isLocked} className="grid gap-6 sm:grid-cols-2">
             <div className="grid content-start gap-2">
-              <Label htmlFor={`${id}price`}>Cena (zł)</Label>
+              <Label htmlFor={`${id}price`}>{t.price}</Label>
               <Input
                 id={`${id}price`}
                 value={form.price}
@@ -141,11 +142,11 @@ function OrderForm({ save, form }: { save: Save; form: ReturnType<typeof useOrde
                 onChange={form.change(form.setPrice)}
               />
               <p id={`${id}help`} className={`text-sm ${form.problem ? 'text-destructive' : 'text-muted-foreground'}`}>
-                {form.problem ?? 'Przed rabatem.'}
+                {form.problem ? <PriceProblem problem={form.problem} /> : t.priceHint}
               </p>
             </div>
             <div className="grid content-start gap-2">
-              <Label htmlFor={`${id}discount`}>Rabat</Label>
+              <Label htmlFor={`${id}discount`}>{t.discount}</Label>
               <select
                 id={`${id}discount`}
                 value={form.discount}
@@ -167,11 +168,11 @@ function OrderForm({ save, form }: { save: Save; form: ReturnType<typeof useOrde
           <div className="flex justify-end gap-3">
             {save.isUnknown && (
               <Button type="button" variant="outline" size="lg" onClick={() => save.giveUp()}>
-                Porzuć próbę
+                {t.giveUp}
               </Button>
             )}
             <Button type="submit" size="lg" disabled={!form.canSubmit} focusableWhenDisabled>
-              {save.isUnknown ? 'Sprawdź i dokończ' : 'Zamów'}
+              {save.isUnknown ? t.checkAndFinish : t.order}
             </Button>
           </div>
         </form>
@@ -180,34 +181,37 @@ function OrderForm({ save, form }: { save: Save; form: ReturnType<typeof useOrde
   )
 }
 
+function PriceProblem({ problem }: { problem: NonNullable<ReturnType<typeof problemOfPrice>> }) {
+  const t = useTexts(texts)
+  const { money, typedMoney } = moneyIn(useLanguage())
+  return problem === 'tooMuch' ? t.tooMuch(money(maximum)) : t.notAnAmount(typedMoney(4_550))
+}
+
 function Due({ quote }: { quote: ReturnType<typeof useQuote> }) {
+  const t = useTexts(texts)
+  const { money } = moneyIn(useLanguage())
   return (
     <>
       <p className="flex items-baseline justify-between text-lg">
-        Do zapłaty
-        <output className="text-2xl font-semibold tabular-nums" aria-label="Do zapłaty">
+        {t.due}
+        <output className="text-2xl font-semibold tabular-nums" aria-label={t.due}>
           {quote.data === undefined ? '—' : money(quote.data)}
         </output>
       </p>
-      {quote.isError && <LoadProblem text="Nie udało się policzyć ceny." query={quote} />}
+      {quote.isError && <LoadProblem text={t.notCounted} query={quote} />}
     </>
   )
 }
 
-const reasons: Record<number, string> = {
-  401: 'Wygasło logowanie. Zaloguj się w drugiej karcie i spróbuj ponownie.',
-  403: 'Nie masz prawa składać zamówień.',
-  429: 'Za dużo prób naraz. Odczekaj chwilę i spróbuj ponownie.',
-}
-
 function OrderState({ save, isWaiting }: { save: Save; isWaiting: boolean }) {
-  if (save.isSaving) return <Notice tone="wait">{save.isChecking ? 'Sprawdzam, czy zamówienie doszło…' : 'Wysyłam zamówienie…'}</Notice>
+  const t = useTexts(texts)
+  if (save.isSaving) return <Notice tone="wait">{save.isChecking ? t.checking : t.sending}</Notice>
   if (save.isUnknown) return <Unknown refusal={save.refusal} />
-  if (save.refusal) return <Notice tone="error">Nie zamówiono. {reasons[save.refusal.status] ?? 'Serwer odmówił. Sprawdź cenę i spróbuj ponownie.'}</Notice>
-  return isWaiting && <Notice tone="wait">Czekamy na cenę do zapłaty</Notice>
+  if (save.refusal) return <Notice tone="error">{`${t.notOrdered} ${reasonOf(t.reasons, save.refusal) ?? t.refused}`}</Notice>
+  return isWaiting && <Notice tone="wait">{t.waitingForPrice}</Notice>
 }
 
 function Unknown({ refusal }: { refusal: Save['refusal'] }) {
-  const waysOut = 'Kliknij „Sprawdź i dokończ”, nie zapłacisz drugi raz. Żeby poprawić cenę, porzuć próbę.'
-  return <Notice tone="warn">{['Nie wiemy, czy zamówienie doszło.', refusal && reasons[refusal.status], waysOut].filter(Boolean).join(' ')}</Notice>
+  const t = useTexts(texts)
+  return <Notice tone="warn">{[t.unknown, refusal && reasonOf(t.reasons, refusal), t.waysOut].filter(Boolean).join(' ')}</Notice>
 }
