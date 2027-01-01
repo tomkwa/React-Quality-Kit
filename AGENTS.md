@@ -5,7 +5,7 @@ Applies to this application's React and TypeScript source under `src/`. Follow t
 ## API and fake API
 
 - `contract/openapi.json` is the only description of the API. After changing it run `npm run api:types`. Never edit `src/queries/api.gen.ts` or `src/routeTree.gen.ts` by hand.
-- `npm run dev` uses the fake API in `mock/handlers.ts`. `mock/api.ts` keeps the agreement by itself: it checks every request and answer against the contract, numbers saves, compares versions and undoes a refused save. A handler is a `case` named like the contract, such as `'PUT /orders/{orderId}/note'`. It gets `params`, `query`, `body` and `state`. A read returns the data without `version`, or `undefined` when there is no such record, a list whose rows have a `version` adds `versionOf('/orders/7')` to each of them. A write changes `state` and returns nothing, or returns the code of the rule that refused it, such as `'TOO_MANY'`. Keep fake data in `createState`: every browser test starts with its own copy. `API_URL=http://127.0.0.1:3000 npm run dev` uses a real one.
+- `npm run dev` uses the fake API in `mock/handlers/`, one file with its own test for each subject, named once in `mock/handlers.ts`. `mock/api.ts` keeps the agreement by itself: it checks every request and answer against the contract, numbers saves, compares versions and undoes a refused save. A handler is a function in `answers`, named like the contract, such as `'PUT /orders/{orderId}/note'`. It gets `params`, `query`, `body` and the `state` of its subject, and `all` with the state of the others when one operation changes two. A read returns the data without `version`, or `undefined` when there is no such record, a list whose rows have a `version` adds `versionOf('/orders/7')` to each of them. A write changes `state` and returns nothing, or returns the code of the rule that refused it, such as `'TOO_MANY'`. Keep fake data in `createState`: every browser test starts with its own copy. `API_URL=http://127.0.0.1:3000 npm run dev` uses a real one.
 - Without a connection every request fails at once and the screen says so. `networkMode: 'always'` and `retry: false` in `src/main.tsx` do that. The TanStack defaults wait and repeat in silence.
 - `answer(api.GET(...))` gives the data. Every answer that is not a success throws `ApiError`, so there is no `error` to check. `isRefusal(error)` is true below 500: the server has decided. Nothing was saved, except at 410: this save was done, but its record has been removed since. One more exception: 401, 403 or 429 to a repeat, or to the read that checks an attempt, says nothing about the first attempt. Any other error, also 500 or a lost connection, means that nobody knows.
 - The part of the address after `?` is read as plain text, so `?order=1001` gives `'1001'`. Read it in `validateSearch` with a default for nonsense.
@@ -13,7 +13,7 @@ Applies to this application's React and TypeScript source under `src/`. Follow t
 
 ## Samples
 
-`src/features/OrderNote.tsx` changes an existing record, `src/features/Checkout.tsx` creates a new one and `src/features/Orders.tsx` is a long list with a filter. Their scenarios are in `e2e/`, with helpers for lost, late and refused answers in `e2e/network.ts`. They show the style and one way to number a save. In the first two, `stageOf` decides in one place what is known about the record, before any part of the screen is drawn. A save whose end nobody knows has two ways out: repeat it, or give it up. Giving up first reads the record, and the form opens only when it is known that nothing was saved. Take what fits your screen and do not bend the screen to fit them.
+`src/features/OrderNote.tsx` changes an existing record, `src/features/Checkout.tsx` creates a new one and `src/features/Orders.tsx` is a long list with a filter. Their scenarios are in `e2e/`, with helpers for lost, late and refused answers in `e2e/network.ts` and for orders in `e2e/orders.ts`. They show the style and one way to number a save. In the first two, `stageOf` decides in one place what is known about the record, before any part of the screen is drawn. A save whose end nobody knows has two ways out: repeat it, or give it up. Giving up first reads the record, and the form opens only when it is known that nothing was saved. Take what fits your screen and do not bend the screen to fit them.
 
 ## Pages and shared parts
 
@@ -27,6 +27,16 @@ A page is made of shared parts. A shared part never knows a page. So a page can 
 6. **A new look is a new component.** When one page needs something a shared part cannot do, write it in the page. Do not add a switch to the shared part for one page. Move it up when a second page needs it. When you do change a shared part, it has to work as before for everybody else: run the scenarios of every page that uses it, and leave alone a part that no page uses now, because nothing would show that you broke it.
 7. **Deleting a page or a section**: delete its route, its screen with its texts and its scenarios, or only the files of the section. Then run `node quality/run.mjs check`. It names every link that led there from other pages. It also lists the shared parts nobody uses now. That list is not an error: keep what the next page will need. When you delete the last page, add the new one before you run the checks: with no page at all the types complain in `Shell` and `NoSuchPage`, and these are not what to change.
 
+8. **The look lives in `src/components/ui/` and the colors in `src/index.css`.** Every button, field and select comes from there. A color has a name that says what it means: `text-good`, `text-warn`, `text-destructive`. When a control or a color is missing, add it there.
+
+## Subjects
+
+A subject is one kind of document with its rules, such as orders. It has a place of its own in every layer, so that it can be added, deleted or given to somebody else without touching the others: `src/queries/orders.ts`, `src/domain/orders/`, `src/components/orders/`, `mock/handlers/orders.ts`, `e2e/orders.ts`. One subject never imports another. What several use, such as `src/domain/money.ts`, lies beside the folders. A page may use several.
+
+- A save names its subject: `useSave({ kind: 'order', … })`. An order 7 and a return 7 are two documents.
+- The names of the server end in `src/queries/`. When the server renames a field or a value and its meaning stays, translate it there, where the answer comes in and where a save goes out, and change no screen.
+- A limit that the screen checks and the server too has a test that asks both, like in `mock/handlers/orders.test.ts`.
+
 A write requires the header `Idempotency-Key`: the number of one decision, the same when it is repeated. Every write under an address with an ID in it also requires `If-Match` with the version the person saw. Reads and writes return the whole record with `version`. `node quality/run.mjs contract` checks that the contract asks for them.
 
 ## Fast like a desktop program
@@ -38,9 +48,9 @@ A click shows something at once, going back is instant, waiting for the server h
 3. **Memory first, server behind it.** The defaults are in `src/main.tsx`. Kept data is shown at once also when it is old, so `staleTime` saves requests and does not make a screen faster. 30 seconds for lists. 5 seconds and `refetchOnWindowFocus: 'always'` for a record that somebody may change. 0 for a price or a limit the person decides by.
 4. **After a save, one function per record** stops the reads under way, puts the answer into the record and into its row in every list, then invalidates the lists without waiting for them. Skip the lists only when they neither show, search nor sort by what has changed. See `show` in `src/queries/orders.ts`.
 5. **A list** keeps its filter in the address, loads pages by the last row and not by a page number, and draws only visible rows (`RowList`). `validateSearch` returns every key, also when it is `undefined`: a key it leaves out comes back to the screen as raw text.
-6. **Going back** returns to the same filter, place and row. A row's `Link` leaves the address of its list in the state of the new entry (`state={{ listBefore: '/orders' }}`), so the way back is known also after a reload or after Back from another screen. With it `BackToList` goes one step back, without it, it is a plain link. Arrows move between rows, also right after a click in the menu. Enter opens, Esc goes back.
+6. **Going back** returns to the same filter, place and row. A row's `Link` leaves the address of its list in the state of the new entry (`state={{ listBefore: '/orders' }}`) and the row finds its own address with the same `linkTo` as the link, so the way back is known also after a reload or after Back from another screen. With it `BackToList` goes one step back, without it, it is a plain link. Arrows move between rows, also right after a click in the menu. Enter opens, Esc goes back.
 7. `isLoadedEarly: true` in the menu entry only for the one to three main pages.
-8. Never say "saved" before the server does. Never keep data on the disk of the computer. The chosen language is the only thing kept there.
+8. Never say "saved" before the server does. Say it with `<Notice tone="saved">`: after every scenario a shared check looks for this tone next to an error. Never keep data on the disk of the computer. The chosen language is the only thing kept there.
 
 ## Languages
 
@@ -52,7 +62,7 @@ Every text for people exists in every language of the application, from the firs
 4. **Numbers, money and dates** are formatted in `src/domain/`, nowhere else. A screen asks for its language: `moneyIn(useLanguage())` from `src/domain/money.ts`. **Plurals** belong to the sentence, so the file with texts makes them, once for each language: `const pl = pluralIn('pl')`, then `pl(count, { one, few, many, other })`. See `OrderNote.texts.ts`. The currency belongs to the amount, not to the language. What a person types is read the same way in every language, and what could mean two things is refused.
 5. **Changing the language is not a move to another screen.** No reload, no request, typed text and the place in a list stay. What people wrote, such as notes and names, is never translated.
 6. The title of the browser tab is the name of the application from `index.html`, the same in every language.
-7. A new language: add its two-letter code to `src/domain/language.ts`. The type check then lists every file in `src/` that misses it. Two things in `e2e/` are up to you: its words for "saved" and "load again" in `test.ts`, because the checks of every screen look for them, and a walk through the main screens in this language in `language.spec.ts`.
+7. A new language: add its two-letter code to `src/domain/language.ts`. The type check then lists every file in `src/` that misses it. Add a walk through the main screens in this language to `e2e/language.spec.ts`.
 
 ## Write, then try to break it
 
