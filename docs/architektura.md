@@ -9,7 +9,7 @@ Ma działać jak program na komputerze: klik od razu coś pokazuje, powrót jest
 | Kursor stoi na wierszu 50 ms, wiersz dostaje fokus z klawiatury albo palec dotyka ekranu | Router pobiera kod ekranu i uruchamia `loader` trasy | `defaultPreload: 'intent'` w `src/main.tsx` |
 | `loader` | Zaczyna te same zapytania, które potem czyta ekran. Nie czeka na nie | `prepareOrder` w `src/queries/orders.ts` |
 | Klik | Ekran zmienia się od razu. Dane z pamięci są gotowe, a jeśli jeszcze jadą, widać to, co wie lista | `useListedOrder` |
-| Odpowiedź | Ekran uzupełnia się na miejscu, menu się nie rusza. Gdy wczytanie się nie uda, zostaje to, co wie lista | `src/components/Shell.tsx` |
+| Odpowiedź | Ekran uzupełnia się na miejscu, menu się nie rusza. Gdy wczytanie się nie uda, zostaje to, co wie lista | `src/components/Shell.tsx`, `Listed` w `src/features/OrderNote.tsx` |
 | Powrót | Ta sama lista, filtr, miejsce i zaznaczony wiersz, bez czekania na serwer | `BackToList`, `RowList` |
 
 Loader, który zwraca obietnicę, zatrzymuje klik do odpowiedzi serwera. Dlatego `prepare…` niczego nie zwraca.

@@ -340,11 +340,11 @@ test('LIST-23 przytrzymany Esc cofa o jeden ekran', async ({ page }) => {
   await expect(page).toHaveURL('/orders')
 })
 
-test('LIST-24 po kliknięciu w menu pierwsza strzałka w dół wchodzi na listę, a z innych miejsc ekranu jej nie zabiera', async ({ page }) => {
+test('LIST-24 po kliknięciu w menu pierwsza strzałka w dół wchodzi na listę, a z innych miejsc ekranu jej nie zabiera', async ({ page, isMobile }) => {
   await page.goto('/')
   await expect(page.getByLabel('Cena (zł)')).toBeVisible()
   const menu = page.getByRole('link', { name: 'Zamówienia', exact: true })
-  await menu.click()
+  await (isMobile ? menu.tap() : menu.click())
   await expect(rows(page).first()).toBeVisible()
   await page.keyboard.press('ArrowDown')
   await expect(row(page, 'ZAM-1000')).toBeFocused()
@@ -373,17 +373,18 @@ test('LIST-26 Esc wraca na listę zaraz po zapisaniu, choć fokus stoi na wyszar
   await page.getByRole('button', { name: 'Zapisz notatkę' }).focus()
   await page.keyboard.press('Enter')
   await expect(page.getByText('Zapisano notatkę.')).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Zapisz notatkę' })).toBeDisabled()
   await expect(page.getByRole('button', { name: 'Zapisz notatkę' })).toBeFocused()
   await page.keyboard.press('Escape')
   await expect(row(page, 'ZAM-0998')).toBeFocused()
   await expect(row(page, 'ZAM-0998')).toContainText('Oddzwonić')
 })
 
-test('LIST-27 ramkę fokusu w menu widać przy klawiaturze, a nie po kliknięciu ani dotknięciu', async ({ page }) => {
+test('LIST-27 ramkę fokusu w menu widać przy klawiaturze, a nie po kliknięciu ani dotknięciu', async ({ page, isMobile }) => {
   await open(page)
   const menu = page.getByRole('link', { name: 'Zamówienia', exact: true })
   const hasRing = () => menu.evaluate((link) => link.matches(':focus-visible'))
-  await menu.click()
+  await (isMobile ? menu.tap() : menu.click())
   await expect(menu).toBeFocused()
   expect(await hasRing()).toBe(false)
   await page.keyboard.press('ArrowDown')

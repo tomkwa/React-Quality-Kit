@@ -2,8 +2,9 @@ import { execFileSync } from 'node:child_process'
 import { existsSync, readdirSync, readFileSync, realpathSync, rmdirSync, rmSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:net'
 import { dirname, join } from 'node:path'
+import { fileURLToPath } from 'node:url'
 
-const root = join(import.meta.dirname, '../../..')
+const root = fileURLToPath(new URL('../../..', import.meta.url))
 const name = process.argv.slice(2).join(' ').replace(/\s+/g, ' ').trim()
 const packageName = name.toLowerCase().replaceAll('ł', 'l').normalize('NFD').replace(/\p{M}/gu, '').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '')
 const skills = ['.agents/skills/setallup', '.claude/skills/setallup']
@@ -108,7 +109,7 @@ try {
   nameTheApplication()
   run('Types, rules, layers', ['npm', 'run', 'check'])
   run('Logic and fake API', ['npm', 'test'])
-  run('Built application in a browser, desktop and iPad', ['npx', 'playwright', 'test', '--grep', 'LIST-01|NOTE-01'], { CI: '1', PORT: await freePort() })
+  run('Short check of the built application in a browser, desktop and iPad', ['npx', 'playwright', 'test', '--grep', 'LIST-01|NOTE-01'], { CI: '1', PORT: await freePort() })
   removeItself()
   const { dependencies, devDependencies } = readJson('package.json')
   const main = Object.entries({ ...dependencies, ...devDependencies }).filter(([id]) => /^(@tanstack\/.*|react|vite|tailwindcss|typescript|@playwright\/test)$/.test(id))

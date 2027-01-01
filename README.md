@@ -7,7 +7,7 @@ Szablon aplikacji React dla agentów piszących kod: Vite, TanStack Router i Que
 ## 1. Uruchom szablon
 
 <!-- setallup -->
-Najprościej: otwórz kopię szablonu w Claude Code, Codex albo Antigravity i napisz `/setallup Nazwa aplikacji` (w Codex `$setallup Nazwa aplikacji`). Skill instaluje wszystkie pakiety i przeglądarki, nadaje aplikacji nazwę, sprawdza, czy całość działa, a na końcu usuwa sam siebie. Ręcznie robią to polecenia niżej.
+Najprościej: otwórz kopię szablonu w Claude Code, Codex albo Antigravity i napisz `/setallup Nazwa aplikacji` (w Codex `$setallup Nazwa aplikacji`). Skill instaluje wszystkie pakiety i przeglądarki, nadaje aplikacji nazwę, sprawdza, czy całość działa, a na końcu usuwa sam siebie. Polecenia niżej tylko instalują i uruchamiają szablon. Bez skilla nazwę zmień w `package.json`, `package-lock.json`, `index.html` i nagłówku tego pliku, a potem uruchom kontrole z tabeli.
 
 <!-- /setallup -->
 ```sh
