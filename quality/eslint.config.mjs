@@ -307,6 +307,9 @@ const local = {
         },
         Literal: (n) => check(n, n.value),
         TemplateElement: (n) => check(n, n.value.cooked),
+        Property(n) {
+          if (/color|background|fill|stroke/iu.test(key(n.key)) && /^(?:#|rgb|hsl|oklch)/u.test(n.value.value)) check(n.value, 'text-white')
+        },
       }
     }),
     review: rule((ctx) => {

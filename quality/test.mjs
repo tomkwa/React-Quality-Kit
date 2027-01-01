@@ -41,6 +41,7 @@ const adapters = 'no-restricted-globals'
 const texts = 'project/texts-in-languages'
 const syntax = 'no-restricted-syntax'
 const below = 'project/pages-stay-below'
+const look = 'project/look-in-the-kit'
 const compilerOptions = {
   strict: true,
   jsx: 'react-jsx',
@@ -242,6 +243,7 @@ const cases = [
     null,
     `import {useState} from 'react'
     export function View(){const [n,setN]=useState(0);return <button onClick={()=>setN(x=>x+1)}>{n}</button>}`,
+    'components/ui/counter.tsx',
   ],
   [
     'valid integration',
@@ -423,11 +425,21 @@ const cases = [
   ['valid address from outside', null, "declare const Link:(p:{to:string})=>null; export const Go=({to}:{to:string})=><Link to={to}/>", 'components/go.tsx'],
   ['valid API address', null, "declare const api:{GET(path:string):unknown}; export const load=()=>api.GET('/orders/list')", 'queries/list.ts'],
   ['valid name of a page in its route', null, "declare const inLanguages:(t:object)=>object; export const name=inLanguages({pl:'Nowe zamówienie',en:'New order'})", 'routes/valid.ts'],
+  ['button written by hand', look, 'export const Send=()=><button type="button">{1}</button>'],
+  ['select written by hand', look, 'export const One=()=><select aria-label={`${1}`}><option>{1}</option></select>'],
+  ['color from the palette', look, 'export const Good=()=><p className="font-medium text-green-800">{1}</p>'],
+  ['color in an object', look, "export const looks={bad:'hover:bg-red-50'}"],
+  ['color in a template', look, "export const Good=({isOn}:{isOn:boolean})=><p className={`p-2 ${isOn?'text-white':''}`}>{1}</p>"],
+  ['color by its number', look, 'export const Good=()=><p className="text-[#16a34a]">{1}</p>'],
+  ['color in a style', look, "export const Good=()=><p style={{color:'#16a34a'}}>{1}</p>"],
+  ['valid colors with a meaning', null, 'export const Good=()=><p className="border-2 text-sm text-good bg-muted from-background to-muted">{1}</p>'],
+  ['valid control in the kit', null, 'export const Select=()=><select aria-label={`${1}`}><option>{1}</option></select>', 'components/ui/select.tsx'],
   ['plain JS', null, 'export const sum = (a,b) => a+b', 'features/sum.js'],
 ]
 try {
   process.chdir(temp)
   write('tsconfig.json', JSON.stringify({ compilerOptions, include: ['src'] }))
+  write('src/components/ui/box.ts', 'export const box=1')
   write('src/routes/__root.tsx', 'export const Route=1')
   write('src/routeTree.gen.ts', "declare const tree: {\n  '/': { fullPath: '/' }\n  '/orders/': { fullPath: '/orders' }\n  '/orders/$orderId': { fullPath: '/orders/$orderId' }\n  '/$name': { fullPath: '/$name' }\n}")
   write('src/domain/language.ts', "export const languages=['pl','en']")
@@ -565,9 +577,21 @@ try {
   write('src/integrations/backwards.ts', "import '../queries/api'")
   write('src/stores/basket.ts', 'export const basket = 1')
   write('src/integrations/storage.ts', "import '../stores/basket'")
+  const doors = { kit: '@base-ui/react/dialog', variants: 'class-variance-authority', virtual: '@tanstack/react-virtual', query: '@tanstack/react-query' }
+  for (const [name, library] of Object.entries(doors)) write(`src/features/${name}.ts`, `import '${library}'`)
+  write('src/components/ui/dialog.ts', "import '@base-ui/react/dialog'")
+  write('src/queries/boxes.ts', "import '@tanstack/react-query'; import './api.gen'")
+  write('src/features/server.ts', "import '../queries/api.gen'")
   const clients = { static: "import 'openapi-fetch'", dynamic: "export const load=()=>import('openapi-fetch')", required: "require('openapi-fetch')" }
   for (const [name, code] of Object.entries(clients)) write(`src/queries/${name}.js`, code)
   const [, network] = run('dependency-cruiser', 'depcruise', ['--config', 'quality/dependency-cruiser.cjs', 'src'])
+  for (const [name, rule] of [['kit', 'kit-library-only-in-the-kit'], ['variants', 'kit-library-only-in-the-kit'], ['virtual', 'virtual-list-only-in-an-adapter'], ['query', 'query-library-only-in-queries'], ['server', 'server-types-only-in-queries']]) {
+    verify(`past the door: ${name}`, network.includes(`${rule}: src/features/${name}.ts`), network)
+    rmSync(`src/features/${name}.ts`)
+  }
+  verify('valid library behind its door', !/only-in-[a-z-]+: src\/(?:components\/ui\/dialog|queries\/boxes)/.test(network), network)
+  rmSync('src/components/ui/dialog.ts')
+  rmSync('src/queries/boxes.ts')
   verify('network taken past the API client', network.includes('network-only-through-api: src/components/network.ts'), network)
   verify('valid network under the API client', !network.includes('network-only-through-api: src/queries/api.ts'), network)
   for (const name of Object.keys(clients)) {

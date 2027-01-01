@@ -1,6 +1,6 @@
 import { createFileRoute } from '@tanstack/react-router'
 import { inLanguages } from '@/domain/language'
-import { filterOf } from '@/domain/orders/orderFilter'
+import { filterOf } from '@/domain/orderFilter'
 import { Orders } from '@/features/Orders'
 import { prepareOrders } from '@/queries/orders'
 

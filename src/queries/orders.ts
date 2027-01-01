@@ -12,8 +12,8 @@ import {
   type QueryClient,
   type QueryKey,
 } from '@tanstack/react-query'
-import type { Draft } from '@/domain/orders/note'
-import type { OrderFilter } from '@/domain/orders/orderFilter'
+import type { Draft } from '@/domain/note'
+import type { OrderFilter } from '@/domain/orderFilter'
 import { answer, api, ApiError } from './api'
 import type { components, paths } from './api.gen'
 import { useSave } from './useSave'

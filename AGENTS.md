@@ -31,7 +31,7 @@ A page is made of shared parts. A shared part never knows a page. So a page can 
 
 ## Subjects
 
-A subject is one kind of document with its rules, such as orders. It has a place of its own in every layer, so that it can be added, deleted or given to somebody else without touching the others: `src/queries/orders.ts`, `src/domain/orders/`, `src/components/orders/`, `mock/handlers/orders.ts`, `e2e/orders.ts`. What several use, such as `src/domain/money.ts`, lies beside the folders. A page may use several.
+A subject is one kind of document with its rules, such as orders. Its queries, fake server, test helpers and tests are files of its own: `src/queries/orders.ts`, `mock/handlers/orders.ts`, `e2e/orders.ts`. So a subject can be added or deleted without touching the others or the shared test code.
 
 - A save names its subject: `useSave({ kind: 'order', … })`. An order 7 and a return 7 are two documents.
 - The names of the server end in `src/queries/`. When the server renames a field or a value and its meaning stays, translate it there, where the answer comes in and where a save goes out, and change no screen.

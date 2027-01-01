@@ -2,8 +2,8 @@ import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
 import { test } from 'node:test'
 import { maximum, parseCents } from '../../src/domain/money.ts'
-import { limit, problemOfNote } from '../../src/domain/orders/note.ts'
-import { longestSearch } from '../../src/domain/orders/orderFilter.ts'
+import { limit, problemOfNote } from '../../src/domain/note.ts'
+import { longestSearch } from '../../src/domain/orderFilter.ts'
 import { respond } from '../plugin.ts'
 
 const order = { orderId: 'a', amountCents: 101, discountPct: 50 }

@@ -34,7 +34,6 @@ module.exports = {
       ? [rule('query-library-only-in-queries', { path: '^src/', pathNot: '^src/(queries/|main\\.|routes/__root\\.)' }, { path: '(^|/)node_modules/@tanstack/react-query(/|$)' })]
       : []),
     rule('server-types-only-in-queries', { path: '^src/', pathNot: '^src/queries/' }, { path: '^src/queries/[^/]+\\.gen\\.' }),
-    rule('subjects-know-no-subjects', { path: '^src/(domain|components)/([^/.]+)/' }, { path: '^src/$1/[^/]+/', pathNot: '^src/$1/($2|ui)/' }),
     rule('no-fake-api-in-the-app', { path: '^src/' }, { path: '^(mock|e2e)/' }),
     rule(
       'local-imports-resolve',
