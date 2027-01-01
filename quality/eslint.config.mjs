@@ -13,6 +13,12 @@ const manifest = JSON.parse(readFileSync('package.json', 'utf8'))
 const isNext = Boolean(manifest.dependencies?.next || manifest.devDependencies?.next)
 const apiClient = 'src/queries/api.ts'
 const routerRoot = 'src/routes/__root.tsx'
+const routeTree = 'src/routeTree.gen.ts'
+// The address of every page as an expression: /orders/$orderId also matches /orders/7 and the bare /orders/ before a number.
+const pages = [...(existsSync(routeTree) ? readFileSync(routeTree, 'utf8') : '').matchAll(/fullPath: '(\/[^']+)'/gu)]
+  .flatMap(([, path]) => [path, path.replace(/\/\$.*$/u, '')])
+  .filter(Boolean)
+  .map((path) => new RegExp(`^${path.replace(/\/$/u, '').replace(/[.*+?^{}()|[\]\\]/gu, '\\$&').replace(/\$\w*/gu, '[^/]+')}$`, 'u'))
 const shared = ['components', 'hooks', 'integrations', 'queries', 'stores', 'domain'].map((layer) => `src/${layer}/**`)
 const languageTable = 'src/domain/language.ts'
 const files = ['src/**/*.{js,jsx,ts,tsx,mts,cts,mjs,cjs}']
@@ -248,18 +254,43 @@ const local = {
       }
     }),
     'pages-stay-below': rule((ctx) => {
-      const isAddress = (value) => typeof value === 'string' && /^\/\p{L}/u.test(value) && !/^\/api(?:\/|$)|\.\w+$/u.test(value)
+      const reject = (n) =>
+        report(ctx, n, 'A shared part knows no page, so that a page can be deleted without touching it. Take the address as a prop, or let the page register itself in staticData of its route.')
+      const isQuery = projectPath(ctx).startsWith('src/queries/')
+      const written = (n) => (n.type === 'TemplateLiteral' ? n.quasis.map((q) => q.value.cooked).join('x') : n.value)
+      const pathIn = (n) => {
+        const value = written(n)
+        return typeof value === 'string' && /^\/(?!\/)/u.test(value) ? value.replace(/[?#].*$/su, '') : undefined
+      }
+      const isFileOrApi = (path) => /^\/api(?:\/|$)|\.\w+$/u.test(path)
       const isForServer = (n) =>
         /^TS(?:LiteralType|PropertySignature)$/u.test(n.parent.type) ||
         /^(?:Import|Export)/u.test(n.parent.type) ||
-        ctx.sourceCode.getAncestors(n).some((at) => at.type === 'CallExpression' && at.callee.object?.name === 'api')
-      const check = (n, value) => {
-        if (isAddress(value) && !isForServer(n))
-          report(ctx, n, 'A shared part knows no page, so that a page can be deleted without touching it. Take the address as a prop, or let the page register itself in staticData of its route.')
+        ctx.sourceCode.getAncestors(n).some((at) => at.type === 'CallExpression' && at.callee.object?.name === 'api') ||
+        (/^(?:Call|New)Expression$/u.test(n.parent.type) && /^(?:fetch|EventSource|WebSocket)$/u.test(n.parent.callee.name))
+      const leads = (n) => {
+        if (!n) return
+        if (n.type === 'JSXExpressionContainer' || n.type === 'TSAsExpression' || n.type === 'TSSatisfiesExpression') leads(n.expression)
+        else if (n.type === 'ConditionalExpression') [n.consequent, n.alternate].forEach(leads)
+        else if (n.type === 'LogicalExpression') [n.left, n.right].forEach(leads)
+        else if (n.type === 'AssignmentPattern') leads(n.right)
+        else if (/^(?:Literal|TemplateLiteral)$/u.test(n.type)) {
+          const path = pathIn(n)
+          if (path && !isFileOrApi(path) && !isPage(path)) reject(n)
+        }
       }
+      const isPage = (path) => !isQuery && path !== '/' && pages.some((page) => page.test(path.replace(/(?<=.)\/$/u, '')))
+      const check = (n) => {
+        const path = pathIn(n)
+        if (path && isPage(path) && !isForServer(n)) reject(n)
+      }
+      const isWay = (name) => /^(?:to|from|href)$/u.test(name)
       return {
-        Literal: (n) => check(n, n.value),
-        TemplateLiteral: (n) => check(n, n.quasis[0].value.cooked),
+        Literal: check,
+        TemplateLiteral: check,
+        JSXAttribute: (n) => isWay(key(n.name)) && leads(n.value),
+        Property: (n) => isWay(key(n.key)) && leads(n.value),
+        CallExpression: (n) => n.callee.name === 'getRouteApi' && leads(n.arguments[0]),
       }
     }),
     review: rule((ctx) => {

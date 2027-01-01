@@ -100,7 +100,7 @@ node quality/node_modules/dependency-cruiser/bin/dependency-cruise.mjs --config 
 dot -Tsvg imports.dot -o imports.svg
 ```
 
-**Strony na dole.** Gdy w aplikacji jest `src/routes/__root.tsx`, `project/pages-stay-below` zatrzymuje w części wspólnej każdy tekst, który wygląda jak adres strony, także w zmiennej, sklejony albo w porównaniu. Dozwolone są adresy API w wywołaniach `api`, ścieżki plików i samo `/`. `pages-know-no-pages` zatrzymuje import jednej strony z drugiej. Strona wpisuje się do menu sama, w `staticData` swojej trasy. Reguła nie zobaczy adresu bez ukośnika na początku ani złożonego dopiero w trakcie działania.
+**Strony na dole.** Gdy w aplikacji jest `src/routes/__root.tsx`, `project/pages-stay-below` zatrzymuje w części wspólnej adres strony. W `to`, `from`, `href` i `getRouteApi` nie przejdzie żaden adres wpisany na stałe, także `/`, wartość domyślna i zapasowa. Poza tymi miejscami reguła porównuje tekst ze spisem stron z `src/routeTree.gen.ts`, więc `/orders` w zmiennej, w sklejonym adresie albo w porównaniu też zatrzyma, a `/kg`, `/pdf` i ścieżkę do ikony przepuści. W `src/queries/` adresy serwera są dozwolone, nawet gdy brzmią jak strona. `pages-know-no-pages` i `routes-know-no-routes` zatrzymują import jednej strony z drugiej. Strona wpisuje się do menu sama, w `staticData` swojej trasy. Reguła nie zobaczy adresu złożonego dopiero w trakcie działania. `run.mjs` przed kontrolami odświeża spis stron, więc po dodaniu albo usunięciu strony nie trzeba niczego budować.
 
 ## 3. Knip i wdrożenie w istniejącej aplikacji
 

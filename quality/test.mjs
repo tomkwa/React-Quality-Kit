@@ -368,7 +368,7 @@ const cases = [
   ['valid read in queries', null, "declare const api:{GET(path:string):unknown}; export const load=()=>api.GET('/orders')", 'queries/load.ts'],
   ['valid API client', null, "import createClient from 'openapi-fetch'; export const api=createClient", 'queries/api.ts'],
   ['valid memory adapter', null, 'export const memory=()=>[localStorage,sessionStorage,indexedDB]', 'integrations/adapter.ts'],
-  ['valid network adapter', null, "export const load=()=>fetch('/api')", 'integrations/fetchInTime.ts'],
+  ['valid network adapter', null, "export const load=()=>fetch('/a')", 'integrations/fetchInTime.ts'],
   ['valid type of the API client', null, "import type {api} from '@/queries/api'; export type Client=typeof api"],
   ['valid POST of something else', null, "declare const actions:{POST:()=>unknown;DELETE:()=>unknown}; const {DELETE}=actions; export const run=()=>[actions.POST(),DELETE()]"],
   ['valid local name', null, 'export const run=(fetch:()=>number)=>fetch()'],
@@ -404,7 +404,19 @@ const cases = [
   ['address compared', below, "export const isHere=(path:string)=>path.startsWith('/orders')", 'integrations/compared.ts'],
   ['address given to the browser', below, "export const go=()=>{window.location.assign('/orders')}", 'integrations/location.ts'],
   ['address in the domain', below, "export const pages=[{path:'/orders'}]", 'domain/pages.ts'],
-  ['valid file and root of the API', null, "export const shared=['/logo.svg','/api','/api/orders','/']", 'components/files.ts'],
+  ['start page in a component', below, "declare const Link:(p:{to:string})=>null; export const Home=()=><Link to='/'/>", 'components/start.tsx'],
+  ['start page opened by an adapter', below, "declare const navigate:(o:{to:string})=>unknown; export const go=()=>navigate({to:'/'})", 'integrations/start.ts'],
+  ['start page as a default', below, "export const Home=({to='/'}:{to?:string})=>to", 'components/default.tsx'],
+  ['start page when nothing else', below, "declare const Link:(p:{to:string})=>null; export const Home=({to}:{to?:string})=><Link to={to??'/'}/>", 'components/otherwise.tsx'],
+  ['address of a page nobody has yet', below, "declare const Link:(p:{to:string})=>null; export const Home=()=><Link to='/reports'/>", 'components/future.tsx'],
+  ['address with a filter', below, "export const late='/orders?invoice=stuck'", 'components/late.ts'],
+  ['valid files', null, "export const files=(name:string)=>['/logo.svg?v=2',`/icons/${name}.svg`,'/icons/sprite.svg#search']", 'components/files.ts'],
+  ['valid link to a file', null, 'export const Help=()=><a href="/help.pdf">{1}</a>', 'components/help.tsx'],
+  ['valid types and units', null, "export const isPdf=(type:string)=>type.endsWith('/pdf'); export const unit='/kg'", 'domain/units.ts'],
+  ['valid start compared', null, "export const isStart=(path:string)=>path==='/'", 'integrations/isStart.ts'],
+  ['valid key and address of the server', null, "export const query=(id:string)=>({queryKey:['/orders',id],url:'/orders'})", 'queries/key.ts'],
+  ['valid stream', null, "export const listen=()=>new EventSource('/orders')", 'integrations/stream.ts'],
+  ['valid other prefix', null, "export const base={baseUrl:'/v1',events:'/events'}", 'integrations/base.ts'],
   ['valid address in a type', null, "type Paths={'/orders':{get:number}}; export type Read=Paths['/orders']['get']", 'queries/type.ts'],
   ['valid address in a page', null, "declare const Link:(p:{to:string})=>null; export const Home=()=><Link to='/orders'/>"],
   ['valid address from outside', null, "declare const Link:(p:{to:string})=>null; export const Go=({to}:{to:string})=><Link to={to}/>", 'components/go.tsx'],
@@ -416,6 +428,7 @@ try {
   process.chdir(temp)
   write('tsconfig.json', JSON.stringify({ compilerOptions, include: ['src'] }))
   write('src/routes/__root.tsx', 'export const Route=1')
+  write('src/routeTree.gen.ts', "declare const tree: {\n  '/': { fullPath: '/' }\n  '/orders/': { fullPath: '/orders' }\n  '/orders/$orderId': { fullPath: '/orders/$orderId' }\n}")
   write('src/domain/language.ts', "export const languages=['pl','en']")
   write('package.json', JSON.stringify({ name: 'fixture', private: true, dependencies: { next: '16.5.3' } }))
   write(
@@ -522,6 +535,7 @@ try {
   write('src/routes/__root.tsx', 'export const Root = 1')
   write('src/routes/other.ts', "import './index'; import './-part'")
   write('src/routes/-part.ts', 'export const part = 1')
+  write('src/routes/index.test.ts', "import './index'")
   write('src/features/Orders.ts', "import './Help.texts'; import './Orders/Row'")
   write('src/features/Orders/Row.ts', 'export const Row = 1')
   write('src/features/Help.texts.ts', 'export const texts = 1')
@@ -531,6 +545,7 @@ try {
   verify('page imports a page', routes.includes('pages-know-no-pages: src/features/Orders.ts → src/features/Help.texts.ts'), routes)
   verify('valid section of the same page', !routes.includes('Orders/Row.ts'), routes)
   verify('route imports a route', routes.includes('routes-know-no-routes: src/routes/other.ts → src/routes/index.ts'), routes)
+  verify('valid test of a route', !routes.includes('src/routes/index.test.ts'), routes)
   verify('valid private part of a route', !routes.includes('src/routes/-part.ts'), routes)
   verify('component imports a route', routes.includes('no-upward-imports'), routes)
   const [a11yLabels, labels] = run('oxlint', 'oxlint', ['--config', 'quality/oxlint.json', '--format', 'unix', '--no-ignore', 'src'])
