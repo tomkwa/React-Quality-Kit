@@ -12,17 +12,18 @@ import { relative } from 'node:path'
 const manifest = JSON.parse(readFileSync('package.json', 'utf8'))
 const isNext = Boolean(manifest.dependencies?.next || manifest.devDependencies?.next)
 const apiClient = 'src/queries/api.ts'
-const numberColor = /#(?:[\da-f]{3,4}|[\da-f]{6}|[\da-f]{8})(?![\w-])|\b(?:rgb|hsl|hwb|lab|lch|oklab|oklch)a?\(/iu
+const numberColor = /#(?:[\da-f]{3,4}|[\da-f]{6}|[\da-f]{8})(?![\w-])|\b(?:rgb|hsl|hwb|lab|lch|oklab|oklch|color)a?\(/iu
 const wordColor =
-  /(?<![\w-])(?:aliceblue|antiquewhite|aqua|aquamarine|azure|beige|bisque|black|blanchedalmond|blue|blueviolet|brown|burlywood|cadetblue|chartreuse|chocolate|coral|cornflowerblue|cornsilk|crimson|cyan|(?:dark|light|medium|deep|pale|hot)[a-z]*(?:blue|cyan|gr[ae]y|green|pink|red|orange|orchid|salmon|violet|magenta|khaki|turquoise|purple|yellow|coral|goldenrod|goldenrodyellow)|dimgr[ae]y|dodgerblue|firebrick|floralwhite|forestgreen|fuchsia|gainsboro|ghostwhite|gold|goldenrod|gr[ae]y|green|greenyellow|honeydew|indianred|indigo|ivory|khaki|lavender|lavenderblush|lawngreen|lemonchiffon|lime|limegreen|linen|magenta|maroon|midnightblue|mintcream|mistyrose|moccasin|navajowhite|navy|oldlace|olive|olivedrab|orange|orangered|orchid|papayawhip|peachpuff|peru|pink|plum|powderblue|purple|rebeccapurple|red|rosybrown|royalblue|saddlebrown|salmon|sandybrown|seagreen|seashell|sienna|silver|skyblue|slateblue|slategr[ae]y|snow|springgreen|steelblue|tan|teal|thistle|tomato|turquoise|violet|wheat|white|whitesmoke|yellow|yellowgreen)(?![\w-])/iu
+  /(?<![\w-])(?:aliceblue|antiquewhite|aqua|aquamarine|azure|beige|bisque|black|blanchedalmond|blue|blueviolet|brown|burlywood|cadetblue|chartreuse|chocolate|coral|cornflowerblue|cornsilk|crimson|cyan|(?:dark|light|medium|deep|pale|hot)[a-z]*(?:blue|cyan|gr[ae]y|green|pink|red|orange|orchid|salmon|violet|magenta|khaki|turquoise|purple|yellow|coral|aquamarine|goldenrod|goldenrodyellow)|dimgr[ae]y|dodgerblue|firebrick|floralwhite|forestgreen|fuchsia|gainsboro|ghostwhite|gold|goldenrod|gr[ae]y|green|greenyellow|honeydew|indianred|indigo|ivory|khaki|lavender|lavenderblush|lawngreen|lemonchiffon|lime|limegreen|linen|magenta|maroon|midnightblue|mintcream|mistyrose|moccasin|navajowhite|navy|oldlace|olive|olivedrab|orange|orangered|orchid|papayawhip|peachpuff|peru|pink|plum|powderblue|purple|rebeccapurple|red|rosybrown|royalblue|saddlebrown|salmon|sandybrown|seagreen|seashell|sienna|silver|skyblue|slateblue|slategr[ae]y|snow|springgreen|steelblue|tan|teal|thistle|tomato|turquoise|violet|wheat|white|whitesmoke|yellow|yellowgreen)(?![\w-])/iu
 // Names from src/index.css and pictures say nothing about a color by themselves.
 const hasRawColor = (value) => [value.replace(/(?:var|url)\([^)]*\)/gu, '')].some((rest) => numberColor.test(rest) || wordColor.test(rest))
 const colored = '(?:text|bg|border|ring|ring-offset|inset-ring|outline|fill|stroke|from|via|to|shadow|inset-shadow|drop-shadow|text-shadow|accent|caret|decoration|divide|placeholder)(?:-[trblxyse])?'
 const palette = '(?:red|orange|amber|yellow|lime|green|emerald|teal|cyan|sky|blue|indigo|violet|purple|fuchsia|pink|rose|slate|gray|zinc|neutral|stone)-(?:50|[1-9]00|950)'
+const placed = '[a-z-]*(?:color|background|border|outline|shadow|fill|stroke)'
 const classColor = {
   test: (value) =>
     new RegExp(`(?:^|[\\s:!])${colored}-(?:${palette}|black|white)(?![\\w-])`, 'u').test(value) ||
-    [...value.matchAll(new RegExp(`(?:^|[\\s:!])${colored}-\\[([^\\]]*)\\]`, 'gu'))].some(([, inside]) => hasRawColor(inside.replaceAll('_', ' '))),
+    [...value.matchAll(new RegExp(`(?:^|[\\s:!])(?:${colored}-\\[|\\[(?=[a-z-]+:)${placed}[a-z-]*:)([^\\]]*)\\]`, 'gu'))].some(([, inside]) => hasRawColor(inside.replaceAll('_', ' '))),
 }
 const routerRoot = 'src/routes/__root.tsx'
 const routeTree = 'src/routeTree.gen.ts'
@@ -36,7 +37,7 @@ const pages = [...(existsSync(routeTree) ? readFileSync(routeTree, 'utf8') : '')
 const shared = ['components', 'hooks', 'integrations', 'queries', 'stores', 'domain'].map((layer) => `src/${layer}/**`)
 // An application asks for one look by naming its colors. One that only installed the kit keeps its own.
 const styles = 'src/index.css'
-const hasNamedColors = existsSync(styles) && readFileSync(styles, 'utf8').includes('--color-good')
+const hasNamedColors = existsSync(styles) && readFileSync(styles, 'utf8').includes('--color-good:')
 const languageTable = 'src/domain/language.ts'
 const files = ['src/**/*.{js,jsx,ts,tsx,mts,cts,mjs,cjs}']
 const effects = new Set(['useEffect', 'useLayoutEffect', 'useInsertionEffect'])
@@ -320,11 +321,16 @@ const local = {
         const place = ctx.sourceCode.getAncestors(n).findLast((at) => at.type === 'JSXAttribute')
         return place && (key(place.name) === 'style' || (drawn.test(key(place.name)) && /^[a-z]/u.test(place.parent.name.name ?? '')))
       }
+      // style={{ fontFamily: 'Red Hat Display' }} names a font.
+      const isStyleOfColor = (n) => {
+        const name = ctx.sourceCode.getAncestors(n).findLast((at) => at.type === 'Property')
+        return !name || /^--|color|background|border|outline|shadow|fill|stroke|filter|mask|image|decoration|emphasis|rule/iu.test(key(name.key) ?? '')
+      }
       const isQuestion = (n) => n.parent.type === 'BinaryExpression' && /^[!=<>]/u.test(n.parent.operator)
       const isNamedLikeColor = (n) => n.parent.type === 'Property' && n.parent.value === n && /^(?:color|fill|stroke|background|\w*Color)$/u.test(key(n.parent.key))
       const check = (n, value) => {
         if (typeof value !== 'string' || isQuestion(n)) return
-        if (classColor.test(value) || (isLook(n) && hasRawColor(value)) || (isNamedLikeColor(n) && numberColor.test(value))) reject(n)
+        if (classColor.test(value) || (isLook(n) && isStyleOfColor(n) && hasRawColor(value)) || (isNamedLikeColor(n) && numberColor.test(value))) reject(n)
       }
       return {
         JSXOpeningElement(n) {

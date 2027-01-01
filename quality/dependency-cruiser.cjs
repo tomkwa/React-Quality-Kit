@@ -1,5 +1,5 @@
 const { existsSync, readFileSync } = require('node:fs')
-const hasNamedColors = existsSync('src/index.css') && readFileSync('src/index.css', 'utf8').includes('--color-good')
+const hasNamedColors = existsSync('src/index.css') && readFileSync('src/index.css', 'utf8').includes('--color-good:')
 const rule = (name, from, to) => ({ name, severity: 'error', from, to })
 module.exports = {
   forbidden: [
