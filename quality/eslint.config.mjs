@@ -15,11 +15,12 @@ const apiClient = 'src/queries/api.ts'
 const routerRoot = 'src/routes/__root.tsx'
 const routeTree = 'src/routeTree.gen.ts'
 // The address of every page as an expression: /orders/$orderId also matches /orders/7 and the bare /orders/ before a number.
-// A page such as /$name would match every text with a slash, so only its links are checked.
+// A page made only of changing parts, such as /$name, would match every text with a slash, so only its links are checked.
 const pages = [...(existsSync(routeTree) ? readFileSync(routeTree, 'utf8') : '').matchAll(/fullPath: '(\/[^']+)'/gu)]
-  .flatMap(([, path]) => [path, path.replace(/\/\$.*$/u, '')])
-  .filter((path) => path && !path.startsWith('/$'))
-  .map((path) => new RegExp(`^${path.replace(/\/$/u, '').replace(/[.*+?^{}()|[\]\\]/gu, '\\$&').replace(/\$\w*/gu, '[^/]+')}$`, 'u'))
+  .map(([, path]) => path.replace(/\/$/u, ''))
+  .flatMap((path) => [path, path.replace(/\/\$[^/]*$/u, '')])
+  .filter((path) => path.split('/').some((part) => part && !part.startsWith('$')))
+  .map((path) => new RegExp(`^${path.replace(/[.*+?^{}()|[\]\\]/gu, '\\$&').replace(/\$\w*/gu, '[^/]+')}$`, 'u'))
 const shared = ['components', 'hooks', 'integrations', 'queries', 'stores', 'domain'].map((layer) => `src/${layer}/**`)
 // An application asks for one look by naming its colors. One that only installed the kit keeps its own.
 const styles = 'src/index.css'
@@ -239,7 +240,7 @@ const local = {
         return undefined
       }
       const isButton = ({ attributes }) => attributes.some((a) => key(a.name) === 'type' && /^(?:button|submit|reset)$/u.test(a.value?.value))
-      const isInLanguages = (n) => ctx.sourceCode.getAncestors(n).some((at) => at.type === 'CallExpression' && at.callee.name === 'inLanguages')
+      const isInLanguages = (n) => projectPath(ctx).startsWith('src/routes/') && ctx.sourceCode.getAncestors(n).some((at) => at.type === 'CallExpression' && at.callee.name === 'inLanguages')
       const isForProgrammers = (n) => n.parent.type === 'NewExpression' && /Error$/u.test(n.parent.callee.name ?? '')
       const check = (n) => {
         const found = values(n)

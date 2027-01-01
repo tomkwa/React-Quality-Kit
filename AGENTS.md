@@ -20,12 +20,12 @@ Applies to this application's React and TypeScript source under `src/`. Most rul
 A page is made of shared parts. A shared part never knows a page. So a page can be deleted, and nothing that other pages also use has to change.
 
 1. **A page** is its route in `src/routes/` and its screen in `src/features/`, with its texts.
-2. **A shared part** is everything in `src/components`, `src/queries`, `src/integrations` and `src/domain`. What depends on the page comes in as a prop: `<BackToList to="/orders">`.
+2. **A shared part** is everything in `src/components`, `src/queries`, `src/integrations` and `src/domain`, and `src/hooks` and `src/stores` when there are any. What depends on the page comes in as a prop: `<BackToList to="/orders">`.
 3. **The menu builds itself.** A page puts itself there, in its route: `staticData: { menu: { place: 1, name: inLanguages({ pl: 'Zamówienia', en: 'Orders' }) } }`. Never add a link to `Shell`.
 4. **A page never imports another page.** When two need the same thing, move it to a shared part. A page may link to another page.
 5. **A section of a page** is a component of its own, with its own texts and its own state. What it needs comes as a prop, and sections do not know each other. When a page outgrows one file, it becomes a folder: `src/features/Orders/index.tsx` and a file for each section beside it.
 6. **A new look is a new component.** When one page needs something a shared part cannot do, write it in the page. Do not add a switch to the shared part for one page. Move it up when a second page needs it. When you do change a shared part, it has to work as before for everybody else: run the scenarios of every page that uses it, and leave alone a part that no page uses now, because nothing would show that you broke it.
-7. **Deleting a page or a section**: delete its route, its screen with its texts and its scenarios, or only the files of the section. Then run `node quality/run.mjs check`. It names every link that led there. The list of shared parts nobody uses now is not an error. Instead of the last page, add the new one first.
+7. **Deleting a page or a section**: delete its route, its screen with its texts and its scenarios, or only the files of the section. Then run `node quality/run.mjs check`. It names every `Link` and `navigate` that led there. Search yourself for an address put together from pieces. The list of shared parts nobody uses now is not an error. Instead of the last page, add the new one first.
 8. **The look lives in `src/components/ui/` and the colors in `src/index.css`.** A color has a name that says what it means: `text-good`, `text-warn`, `text-destructive`. When a control or a color is missing, add it there.
 
 ## Subjects

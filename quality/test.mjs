@@ -424,6 +424,10 @@ const cases = [
   ['valid address in a page', null, "declare const Link:(p:{to:string})=>null; export const Home=()=><Link to='/orders'/>"],
   ['valid address from outside', null, "declare const Link:(p:{to:string})=>null; export const Go=({to}:{to:string})=><Link to={to}/>", 'components/go.tsx'],
   ['valid API address', null, "declare const api:{GET(path:string):unknown}; export const load=()=>api.GET('/orders/list')", 'queries/list.ts'],
+  ['address after a changing part', below, "export const stock='/north/stock'", 'components/stock.ts'],
+  ['address before a number after a changing part', below, "export const pathOf=(id:string)=>'/north/stock/'+id", 'components/stockItem.ts'],
+  ['valid words with a slash next to pages of changing parts', null, "export const words=['/v1','/icons/arrow','/h']", 'components/words.ts'],
+  ['name in every language outside a route', texts, "declare const inLanguages:(t:object)=>object; export const name=inLanguages({pl:'Nowe zamówienie',en:'New order'})", 'components/name.ts'],
   ['valid name of a page in its route', null, "declare const inLanguages:(t:object)=>object; export const name=inLanguages({pl:'Nowe zamówienie',en:'New order'})", 'routes/valid.ts'],
   ['button written by hand', look, 'export const Send=()=><button type="button">{1}</button>'],
   ['select written by hand', look, 'export const One=()=><select aria-label={`${1}`}><option>{1}</option></select>'],
@@ -441,7 +445,7 @@ try {
   write('tsconfig.json', JSON.stringify({ compilerOptions, include: ['src'] }))
   write('src/index.css', '--color-good: var(--good);')
   write('src/routes/__root.tsx', 'export const Route=1')
-  write('src/routeTree.gen.ts', "declare const tree: {\n  '/': { fullPath: '/' }\n  '/orders/': { fullPath: '/orders' }\n  '/orders/$orderId': { fullPath: '/orders/$orderId' }\n  '/$name': { fullPath: '/$name' }\n}")
+  write('src/routeTree.gen.ts', "declare const tree: {\n  '/': { fullPath: '/' }\n  '/orders/': { fullPath: '/orders' }\n  '/orders/$orderId': { fullPath: '/orders/$orderId' }\n  '/$name/': { fullPath: '/$name/' }\n  '/$shop/$place': { fullPath: '/$shop/$place' }\n  '/$shop/stock': { fullPath: '/$shop/stock' }\n  '/$shop/stock/$itemId': { fullPath: '/$shop/stock/$itemId' }\n}")
   write('src/domain/language.ts', "export const languages=['pl','en']")
   write('package.json', JSON.stringify({ name: 'fixture', private: true, dependencies: { next: '16.5.3' } }))
   write(
@@ -467,6 +471,10 @@ try {
       messages,
     )
   }
+  rmSync('src/routes', { recursive: true })
+  // A new process, because this one has already read the configuration for an application with routes.
+  const [, plain] = run('eslint', 'eslint', ['--config', join(home, 'eslint.config.mjs'), 'src/components/home.tsx'])
+  verify('address in an application without these routes', !plain.includes('pages-stay-below') && !plain.includes('Oops'), plain)
   rmSync('src', { recursive: true })
   write('src/main.ts', "import './domain/x'; export const a=1")
   write('src/domain/x.ts', "import '@/components/y'; export const x=1")
@@ -490,6 +498,7 @@ try {
   )
   const [dead, od] = run('knip', 'knip', ['--config', 'quality/knip.json', '--include', 'files'])
   verify('unused file', dead === 1 && od.includes('orphan.tsx'), od)
+  write('src/components/spare.ts', 'export const spare=1')
   write('src/typecheck.ts', 'export const invalid:number = [1][5]')
   const languageTable = join(base, 'src/domain/language.ts')
   const hasLanguages = existsSync(languageTable)
@@ -533,6 +542,9 @@ try {
     viteTypes === 1 && ovt.includes('typecheck.ts') && ovt.includes('TS2322') && ovt.includes('TS4111'),
     ovt,
   )
+  rmSync('src/features/orphan.tsx')
+  const [, os1] = runner('dead')
+  verify('unused shared part is listed, not refused', /Not an error[^]*spare\.ts/.test(os1) && !/spare\.ts[^]*Not an error/.test(os1), os1)
   const [viteArch, ova] = runner('arch')
   verify(
     'Vite references aliases',
