@@ -2,9 +2,9 @@ import type { ReactNode } from 'react'
 import { Icon } from '@/components/ui/icon'
 
 const looks = {
-  good: { icon: 'check', role: 'status', className: 'text-green-800' },
+  good: { icon: 'check', role: 'status', className: 'text-good' },
   wait: { icon: 'spinner', role: 'status', className: 'text-muted-foreground' },
-  warn: { icon: 'warn', role: 'alert', className: 'text-amber-900' },
+  warn: { icon: 'warn', role: 'alert', className: 'text-warn' },
   error: { icon: 'error', role: 'alert', className: 'text-destructive' },
 } as const
 

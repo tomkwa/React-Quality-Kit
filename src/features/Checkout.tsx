@@ -8,6 +8,7 @@ import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
+import { Select } from '@/components/ui/select'
 import { maximum, moneyIn, parseCents, problemOfPrice } from '@/domain/money'
 import { reasonOf } from '@/domain/refusal'
 import { useLanguage, useTexts } from '@/integrations/language'
@@ -147,18 +148,17 @@ function OrderForm({ save, form }: { save: Save; form: ReturnType<typeof useOrde
             </div>
             <div className="grid content-start gap-2">
               <Label htmlFor={`${id}discount`}>{t.discount}</Label>
-              <select
+              <Select
                 id={`${id}discount`}
                 value={form.discount}
                 onChange={form.change(form.setDiscount)}
-                className="h-8 rounded-lg border border-input bg-background px-2.5 text-sm"
               >
                 {discounts.map((percent) => (
                   <option key={percent} value={percent}>
                     {percent}%
                   </option>
                 ))}
-              </select>
+              </Select>
             </div>
           </fieldset>
           <Due quote={form.quote} />

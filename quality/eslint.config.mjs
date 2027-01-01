@@ -294,6 +294,21 @@ const local = {
         CallExpression: (n) => n.callee.name === 'getRouteApi' && leads(n.arguments[0]),
       }
     }),
+    'look-in-the-kit': rule((ctx) => {
+      const control = /^(?:button|input|select|textarea|label)$/u
+      const color = /(?:^|[\s:])(?:text|bg|border|ring|outline|fill|stroke|from|via|to|shadow|accent|caret|decoration|divide|placeholder)-(?:(?:red|orange|amber|yellow|lime|green|emerald|teal|cyan|sky|blue|indigo|violet|purple|fuchsia|pink|rose|slate|gray|zinc|neutral|stone)-\d{2,3}|black|white|\[(?:#|rgb|hsl|oklch))/u
+      const check = (n, value) => {
+        if (typeof value === 'string' && color.test(value))
+          report(ctx, n, 'A color has a name that says what it means, such as text-good or text-destructive. The names are in src/index.css, add one there when it is missing.')
+      }
+      return {
+        JSXOpeningElement(n) {
+          if (control.test(n.name.name)) report(ctx, n, 'Take the control from src/components/ui/, so that it looks the same everywhere. Add it there when it is missing.')
+        },
+        Literal: (n) => check(n, n.value),
+        TemplateElement: (n) => check(n, n.value.cooked),
+      }
+    }),
     review: rule((ctx) => {
       const { resolve } = reactNames(ctx)
       const counts = new Map()
@@ -441,6 +456,7 @@ export default defineConfig([
       ]
     : []),
   ...(existsSync(routerRoot) ? [{ files: shared, ignores: ['src/**/*.texts.ts', 'src/**/*.test.*'], rules: { 'project/pages-stay-below': 'error' } }] : []),
+  ...(existsSync('src/components/ui') ? [{ files, ignores: ['src/components/ui/**'], rules: { 'project/look-in-the-kit': 'error' } }] : []),
   ...(existsSync(languageTable)
     ? [
         {

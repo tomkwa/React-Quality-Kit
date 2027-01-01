@@ -28,6 +28,11 @@ module.exports = {
     rule('integrations-know-no-queries', { path: '^src/integrations/' }, { path: '^src/(queries|stores)/' }),
     rule('network-only-through-api', { path: '^src/', pathNot: '^src/(queries/api|integrations/fetchInTime(\\.test)?)\\.ts$' }, { path: '^src/integrations/fetchInTime' }),
     rule('one-api-client', { path: '^src/', pathNot: '^src/queries/api\\.ts$' }, { path: '(^|/)openapi-fetch(/|$)' }),
+    rule('kit-library-only-in-the-kit', { path: '^src/', pathNot: '^src/components/ui/' }, { path: '(^|/)node_modules/(@base-ui|@radix-ui|class-variance-authority)(/|$)' }),
+    rule('virtual-list-only-in-an-adapter', { path: '^src/', pathNot: '^src/integrations/' }, { path: '(^|/)node_modules/@tanstack/react-virtual(/|$)' }),
+    ...(existsSync('src/queries/api.ts')
+      ? [rule('query-library-only-in-queries', { path: '^src/', pathNot: '^src/(queries/|main\\.|routes/__root\\.)' }, { path: '(^|/)node_modules/@tanstack/react-query(/|$)' })]
+      : []),
     rule('no-fake-api-in-the-app', { path: '^src/' }, { path: '^(mock|e2e)/' }),
     rule(
       'local-imports-resolve',

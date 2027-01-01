@@ -5,6 +5,7 @@ import { Notice } from '@/components/Notice'
 import { RowList } from '@/components/RowList'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
+import { Select } from '@/components/ui/select'
 import { invoices } from '@/domain/invoice'
 import { moneyIn } from '@/domain/money'
 import { filterOf, longestSearch, type OrderFilter } from '@/domain/orderFilter'
@@ -69,11 +70,10 @@ function Filters({ filter }: { filter: OrderFilter }) {
       </div>
       <div className="grid gap-2">
         <Label htmlFor={`${id}invoice`}>{t.invoice}</Label>
-        <select
+        <Select
           id={`${id}invoice`}
           value={filter.invoice ?? ''}
           onChange={(event) => show({ invoice: event.target.value })}
-          className="h-8 rounded-lg border border-input bg-background px-2.5 text-sm"
         >
           <option value="">{t.all}</option>
           {invoices.map((invoice) => (
@@ -81,7 +81,7 @@ function Filters({ filter }: { filter: OrderFilter }) {
               {t.invoices[invoice]}
             </option>
           ))}
-        </select>
+        </Select>
       </div>
     </div>
   )
