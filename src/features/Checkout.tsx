@@ -55,7 +55,7 @@ function Reading({ order }: { order: ReturnType<typeof useOrder> }) {
   return order.isError && <LoadProblem text={t.notRead} query={order} />
 }
 
-const tones = { placed: 'good', taken: 'error', found: 'good', gone: 'error' } as const
+const tones = { placed: 'saved', taken: 'error', found: 'good', gone: 'error' } as const
 
 function Result({ outcome, order }: { outcome: keyof typeof tones; order: Order | null | undefined }) {
   const t = useTexts(texts)

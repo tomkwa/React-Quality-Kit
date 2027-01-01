@@ -192,5 +192,5 @@ function Unsaved({ refusal, draft, saved }: { refusal: Save['refusal']; draft: D
 
 function Saved({ isMine }: { isMine: boolean }) {
   const t = useTexts(texts)
-  return <Notice tone="good">{isMine ? t.saved : t.savedThenChanged}</Notice>
+  return <Notice tone="saved">{isMine ? t.saved : t.savedThenChanged}</Notice>
 }
