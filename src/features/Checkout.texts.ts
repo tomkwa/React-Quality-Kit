@@ -50,7 +50,7 @@ export const texts = inLanguages({
     },
     outcomes: {
       placed: { title: 'Order placed', text: 'Order placed.' },
-      taken: { title: 'This order already existed', text: 'There is already an order with another price under this number. The new price was not saved, start a new order.' },
+      taken: { title: 'This order already existed', text: 'There is already an order with another price under this number. The new price was not saved. Start a new order.' },
       found: { title: 'This order already exists', text: 'There is already an order under this number. To order something else, start a new one.' },
       gone: { title: 'Order removed', text: 'The order went through, but somebody removed it later. To order again, start a new one.' },
     },
@@ -77,6 +77,6 @@ export const texts = inLanguages({
       429: 'Too many attempts at once. Wait a moment and try again.',
     },
     unknown: 'We do not know whether the order went through.',
-    waysOut: 'Click “Check and finish”, you will not pay twice. To correct the price, give up this attempt.',
+    waysOut: 'Click “Check and finish”. You will not pay twice. To correct the price, give up this attempt.',
   },
 })

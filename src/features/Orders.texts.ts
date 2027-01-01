@@ -23,8 +23,8 @@ export const texts = inLanguages({
     all: 'All',
     invoices: { issued: 'Issued', waiting: 'In progress', stuck: 'Needs help' },
     noMore: 'More orders could not be loaded.',
-    notRefreshed: 'The list could not be refreshed. You see the previous one.',
+    notRefreshed: 'The list could not be refreshed. Showing the previous one.',
     notLoaded: 'The orders could not be loaded.',
-    none: 'There are no such orders.',
+    none: 'No matching orders.',
   },
 })

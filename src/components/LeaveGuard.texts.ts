@@ -11,6 +11,6 @@ export const texts = inLanguages({
     title: 'Leave this screen?',
     stay: 'Stay',
     leave: 'Leave',
-    justSaved: 'The save has just ended. Stay to see the result.',
+    justSaved: 'The save has just finished. Stay to see the result.',
   },
 })
