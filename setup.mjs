@@ -41,6 +41,7 @@ const items = [
   'quality/eslint.config.mjs',
   'quality/oxlint.json',
   'quality/knip.json',
+  'quality/knip.shared.json',
   'quality/tsconfig.json',
   'quality/tsconfig.vite.json',
   'quality/tsconfig.strict.json',

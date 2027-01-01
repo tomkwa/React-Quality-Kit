@@ -12,6 +12,16 @@ import { relative } from 'node:path'
 const manifest = JSON.parse(readFileSync('package.json', 'utf8'))
 const isNext = Boolean(manifest.dependencies?.next || manifest.devDependencies?.next)
 const apiClient = 'src/queries/api.ts'
+const routerRoot = 'src/routes/__root.tsx'
+const routeTree = 'src/routeTree.gen.ts'
+// The address of every page as an expression: /orders/$orderId also matches /orders/7 and the bare /orders/ before a number.
+// A page made only of changing parts, such as /$name, would match every text with a slash, so only its links are checked.
+const pages = [...(existsSync(routeTree) ? readFileSync(routeTree, 'utf8') : '').matchAll(/fullPath: '(\/[^']+)'/gu)]
+  .map(([, path]) => path.replace(/\/$/u, ''))
+  .flatMap((path) => [path, path.replace(/\/\$[^/]*$/u, '')])
+  .filter((path) => path.split('/').some((part) => part && !part.startsWith('$')))
+  .map((path) => new RegExp(`^${path.replace(/[.*+?^{}()|[\]\\]/gu, '\\$&').replace(/\$\w*/gu, '[^/]+')}$`, 'u'))
+const shared = ['components', 'hooks', 'integrations', 'queries', 'stores', 'domain'].map((layer) => `src/${layer}/**`)
 const languageTable = 'src/domain/language.ts'
 const files = ['src/**/*.{js,jsx,ts,tsx,mts,cts,mjs,cjs}']
 const effects = new Set(['useEffect', 'useLayoutEffect', 'useInsertionEffect'])
@@ -206,7 +216,7 @@ const local = {
       }
     }),
     'texts-in-languages': rule((ctx) => {
-      const message = 'A text for people lives in a *.texts.ts file, in every language at once. Show it with useTexts(texts).'
+      const message = 'A text for people lives in a *.texts.ts file, in every language at once. Show it with useTexts(texts). Only the name of a page in the menu stays in its route, inside inLanguages(...).'
       const technical = /^(?:className|class|style|id|key|type|role|name|href|src|to|from|rel|target|lang|autoComplete|inputMode|htmlFor|data-.+)$/u
       const spoken = /^(?:aria-(?:label|description|placeholder|roledescription|valuetext)|title|alt|placeholder|label|text)$/u
       const hasWord = (value) => typeof value === 'string' && /\p{L}{2}/u.test(value)
@@ -227,6 +237,7 @@ const local = {
         return undefined
       }
       const isButton = ({ attributes }) => attributes.some((a) => key(a.name) === 'type' && /^(?:button|submit|reset)$/u.test(a.value?.value))
+      const isInLanguages = (n) => projectPath(ctx).startsWith('src/routes/') && ctx.sourceCode.getAncestors(n).some((at) => at.type === 'CallExpression' && at.callee.name === 'inLanguages')
       const isForProgrammers = (n) => n.parent.type === 'NewExpression' && /Error$/u.test(n.parent.callee.name ?? '')
       const check = (n) => {
         const found = values(n)
@@ -234,7 +245,7 @@ const local = {
         const attribute = place?.type === 'JSXAttribute' ? key(place.name) : undefined
         if (attribute && technical.test(attribute)) return
         const isShown = place && (!attribute || spoken.test(attribute) || (attribute === 'value' && isButton(place.parent))) && found.some(hasWord)
-        if (isShown || (found.some(isSentence) && !isForProgrammers(n))) report(ctx, n, message)
+        if (isShown || (found.some(isSentence) && !isForProgrammers(n) && !isInLanguages(n))) report(ctx, n, message)
       }
       return {
         JSXText(n) {
@@ -242,6 +253,46 @@ const local = {
         },
         Literal: check,
         TemplateLiteral: check,
+      }
+    }),
+    'pages-stay-below': rule((ctx) => {
+      const reject = (n) =>
+        report(ctx, n, 'A shared part knows no page, so that a page can be deleted without touching it. Take the address as a prop, or let the page register itself in staticData of its route.')
+      const isQuery = projectPath(ctx).startsWith('src/queries/')
+      const written = (n) => (n.type === 'TemplateLiteral' ? n.quasis.map((q) => q.value.cooked).join('x') : n.value)
+      const pathIn = (n) => {
+        const value = written(n)
+        return typeof value === 'string' && /^\/(?!\/)/u.test(value) ? value.replace(/[?#].*$/su, '') : undefined
+      }
+      const isFileOrApi = (path) => /^\/api(?:\/|$)|\.\w+$/u.test(path)
+      const isForServer = (n) =>
+        /^TS(?:LiteralType|PropertySignature)$/u.test(n.parent.type) ||
+        /^(?:Import|Export)/u.test(n.parent.type) ||
+        ctx.sourceCode.getAncestors(n).some((at) => at.type === 'CallExpression' && at.callee.object?.name === 'api') ||
+        (/^(?:Call|New)Expression$/u.test(n.parent.type) && /^(?:fetch|EventSource|WebSocket)$/u.test(n.parent.callee.name))
+      const leads = (n) => {
+        if (!n) return
+        if (n.type === 'JSXExpressionContainer' || n.type === 'TSAsExpression' || n.type === 'TSSatisfiesExpression') leads(n.expression)
+        else if (n.type === 'ConditionalExpression') [n.consequent, n.alternate].forEach(leads)
+        else if (n.type === 'LogicalExpression') [n.left, n.right].forEach(leads)
+        else if (n.type === 'AssignmentPattern') leads(n.right)
+        else if (/^(?:Literal|TemplateLiteral)$/u.test(n.type)) {
+          const path = pathIn(n)
+          if (path && !isFileOrApi(path) && !isPage(path)) reject(n)
+        }
+      }
+      const isPage = (path) => !isQuery && path !== '/' && pages.some((page) => page.test(path.replace(/(?<=.)\/$/u, '')))
+      const check = (n) => {
+        const path = pathIn(n)
+        if (path && isPage(path) && !isFileOrApi(path) && !isForServer(n)) reject(n)
+      }
+      const isWay = (name) => /^(?:to|from|href)$/u.test(name)
+      return {
+        Literal: check,
+        TemplateLiteral: check,
+        JSXAttribute: (n) => isWay(key(n.name)) && leads(n.value),
+        Property: (n) => isWay(key(n.key)) && leads(n.value),
+        CallExpression: (n) => n.callee.name === 'getRouteApi' && leads(n.arguments[0]),
       }
     }),
     review: rule((ctx) => {
@@ -390,6 +441,7 @@ export default defineConfig([
         { files: ['src/integrations/fetchInTime.ts'], rules: forbid('XMLHttpRequest') },
       ]
     : []),
+  ...(existsSync(routerRoot) ? [{ files: shared, ignores: ['src/**/*.texts.ts', 'src/**/*.test.*'], rules: { 'project/pages-stay-below': 'error' } }] : []),
   ...(existsSync(languageTable)
     ? [
         {

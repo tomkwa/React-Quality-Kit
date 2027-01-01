@@ -155,10 +155,17 @@ test('LANG-10 zmiana języka na przewiniętej liście zostawia filtr, miejsce i 
   await list.evaluate((frame) => frame.scrollTo({ top: 1120 }))
   await expect(page.locator('li[aria-posinset="21"]')).toBeInViewport()
   await expect(page.locator('li[aria-posinset="1"]')).toHaveCount(0)
-  const before = await page.getByRole('listitem').evaluateAll((rows) => rows.map((row) => row.querySelector('span')?.textContent))
+  const inView = () =>
+    list.evaluate((frame) => {
+      const { top, bottom } = frame.getBoundingClientRect()
+      const isSeen = (row: Element) => row.getBoundingClientRect().bottom > top && row.getBoundingClientRect().top < bottom
+      return [...frame.querySelectorAll('li')].filter(isSeen).map((row) => row.querySelector('span')?.textContent)
+    })
+  const before = await inView()
+  expect(before.length).toBeGreaterThan(5)
   await speak(page, 'English')
   await expect(page.getByLabel('Invoice')).toHaveValue('issued')
   await expect(page).toHaveURL('/orders?invoice=issued')
   expect(await list.evaluate((frame) => frame.scrollTop)).toBe(1120)
-  expect(await page.getByRole('listitem').evaluateAll((rows) => rows.map((row) => row.querySelector('span')?.textContent))).toEqual(before)
+  expect(await inView()).toEqual(before)
 })

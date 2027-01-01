@@ -1,6 +1,7 @@
 import type { MouseEvent } from 'react'
-import { Link, Outlet, useSearch } from '@tanstack/react-router'
-import { useTexts } from '@/integrations/language'
+import { Link, Outlet } from '@tanstack/react-router'
+import { useLanguage, useTexts } from '@/integrations/language'
+import { useMenu } from '@/integrations/useMenu'
 import { LanguageSelect } from './LanguageSelect'
 import { texts } from './Shell.texts'
 
@@ -13,25 +14,34 @@ function takeFocusAlsoInSafari(event: MouseEvent<HTMLElement>) {
 }
 
 function startListFromTop(event: MouseEvent<HTMLElement>) {
-  takeFocusAlsoInSafari(event)
   const isForNewTab = event.altKey || event.ctrlKey || event.metaKey || event.shiftKey
   if (!isForNewTab) document.querySelector('[data-scroll-restoration-id]')?.scrollTo({ top: 0 })
 }
 
 export function Shell() {
   const t = useTexts(texts)
-  const orderFilter = useSearch({ from: '/orders/', shouldThrow: false })
+  const language = useLanguage()
+  const menu = useMenu()
   return (
     <>
       <header className="sticky top-0 z-10 h-(--header) border-b bg-background">
         <div className="mx-auto flex h-full max-w-5xl items-center gap-2 px-3">
           <nav aria-label={t.menu} className="flex items-center gap-2">
-            <Link to="/orders" search={orderFilter ?? {}} preload="render" onClick={startListFromTop} className={place}>
-              {t.orders}
-            </Link>
-            <Link to="/" onClick={takeFocusAlsoInSafari} className={place}>
-              {t.newOrder}
-            </Link>
+            {menu.map(({ to, name, isHere, isLoadedEarly }) => (
+              <Link
+                key={to}
+                to={to}
+                {...(isHere && { search: true })}
+                preload={isLoadedEarly ? 'render' : 'intent'}
+                onClick={(event) => {
+                  takeFocusAlsoInSafari(event)
+                  if (isHere) startListFromTop(event)
+                }}
+                className={place}
+              >
+                {name[language]}
+              </Link>
+            ))}
           </nav>
           <LanguageSelect />
         </div>

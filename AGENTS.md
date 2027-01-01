@@ -15,6 +15,18 @@ Applies to this application's React and TypeScript source under `src/`. Follow t
 
 `src/features/OrderNote.tsx` changes an existing record, `src/features/Checkout.tsx` creates a new one and `src/features/Orders.tsx` is a long list with a filter. Their scenarios are in `e2e/`, with helpers for lost, late and refused answers in `e2e/network.ts`. They show the style and one way to number a save. In the first two, `stageOf` decides in one place what is known about the record, before any part of the screen is drawn. A save whose end nobody knows has two ways out: repeat it, or give it up. Giving up first reads the record, and the form opens only when it is known that nothing was saved. Take what fits your screen and do not bend the screen to fit them.
 
+## Pages and shared parts
+
+A page is made of shared parts. A shared part never knows a page. So a page can be deleted, and nothing that other pages also use has to change.
+
+1. **A page** is its route in `src/routes/` and its screen in `src/features/`, with its texts. It is the only place that knows its address, its filter and its name.
+2. **A shared part** is everything in `src/components`, `src/queries`, `src/integrations` and `src/domain`, and `src/hooks` and `src/stores` when there are any. What depends on the page comes in as a prop: `<BackToList to="/orders">`. An address of a page written in a shared part is an error.
+3. **The menu builds itself.** A page puts itself there, in its route: `staticData: { menu: { place: 1, name: inLanguages({ pl: 'Zamówienia', en: 'Orders' }) } }`. Never add a link to `Shell`.
+4. **A page never imports another page.** When two need the same thing, move it to a shared part. A page may link to another page.
+5. **A section of a page** is a component of its own, with its own texts and its own state. The page only puts sections one under another. What a section needs comes as a prop, and sections do not know each other. So one can be deleted or replaced by a new one in a single place of the page. When a page outgrows one file, it becomes a folder: `src/features/Orders/index.tsx` and a file for each section beside it.
+6. **A new look is a new component.** When one page needs something a shared part cannot do, write it in the page. Do not add a switch to the shared part for one page. Move it up when a second page needs it. When you do change a shared part, it has to work as before for everybody else: run the scenarios of every page that uses it, and leave alone a part that no page uses now, because nothing would show that you broke it.
+7. **Deleting a page or a section**: delete its route, its screen with its texts and its scenarios, or only the files of the section. Then run `node quality/run.mjs check`. It names every `Link` and `navigate` that led there from other pages. An address put together from pieces it cannot see, so search for those. It also lists the shared parts nobody uses now. That list is not an error: keep what the next page will need. When you delete the last page, add the new one before you run the checks: with no page at all the types complain in `Shell` and `NoSuchPage`, and these are not what to change.
+
 A write requires the header `Idempotency-Key`: the number of one decision, the same when it is repeated. Every write under an address with an ID in it also requires `If-Match` with the version the person saw. Reads and writes return the whole record with `version`. `node quality/run.mjs contract` checks that the contract asks for them.
 
 ## Fast like a desktop program
@@ -27,7 +39,7 @@ A click shows something at once, going back is instant, waiting for the server h
 4. **After a save, one function per record** stops the reads under way, puts the answer into the record and into its row in every list, then invalidates the lists without waiting for them. Skip the lists only when they neither show, search nor sort by what has changed. See `show` in `src/queries/orders.ts`.
 5. **A list** keeps its filter in the address, loads pages by the last row and not by a page number, and draws only visible rows (`RowList`). `validateSearch` returns every key, also when it is `undefined`: a key it leaves out comes back to the screen as raw text.
 6. **Going back** returns to the same filter, place and row. A row's `Link` leaves the address of its list in the state of the new entry (`state={{ listBefore: '/orders' }}`), so the way back is known also after a reload or after Back from another screen. With it `BackToList` goes one step back, without it, it is a plain link. Arrows move between rows, also right after a click in the menu. Enter opens, Esc goes back.
-7. `preload="render"` only for the one to three main places in the menu.
+7. `isLoadedEarly: true` in the menu entry only for the one to three main pages.
 8. Never say "saved" before the server does. Never keep data on the disk of the computer. The chosen language is the only thing kept there.
 
 ## Languages

@@ -2,6 +2,10 @@
 
 Ma działać jak program na komputerze: klik od razu coś pokazuje, powrót jest natychmiastowy, a czekanie na serwer dzieje się w tle. Wszystko opiera się na TanStack: Router prowadzi po ekranach, Query trzyma dane, Virtual rysuje długie listy. Krótkie zasady dla agentów są w [AGENTS.md](../AGENTS.md), a działający przykład to lista zamówień i jej szczegóły. Ścieżki w tym opisie prowadzą do plików szablonu. W aplikacji, która dodała tylko reguły, są wzorem, a nie gotowymi plikami.
 
+## Strony i części wspólne
+
+Strona składa się z części wspólnych, a część wspólna nie zna żadnej strony. Usuwasz stronę, czyli jej trasę, ekran i teksty, a menu, komponenty i zapytania zostają bez zmian. Menu samo zbiera strony z ich tras. Gdy inna strona linkowała do usuniętej, kontrola typów wskaże to miejsce. Kroki są w `AGENTS.md`, rozdział „Pages and shared parts”.
+
 ## 1. Droga jednego kliknięcia
 
 | Chwila | Co się dzieje | Gdzie |
@@ -53,7 +57,7 @@ Aplikacja mówi po polsku i po angielsku. Przy pierwszym wejściu bierze język 
 
 ## 5. Kod w kawałkach
 
-Każdy ekran jest osobnym plikiem (`autoCodeSplitting`). `loader` piszesz w pliku trasy, a zapytania w `src/queries/`. Build sam dołącza je do pliku, który przeglądarka pobiera na starcie, więc dane i kod ekranu jadą równocześnie. Główne miejsca w menu mają `preload="render"`: ich kod i dane wczytują się zaraz po starcie. Zostaw to dla jednego do trzech najczęstszych miejsc, bo każde to dodatkowe zapytanie na starcie.
+Każdy ekran jest osobnym plikiem (`autoCodeSplitting`). `loader` piszesz w pliku trasy, a zapytania w `src/queries/`. Build sam dołącza je do pliku, który przeglądarka pobiera na starcie, więc dane i kod ekranu jadą równocześnie. Główne miejsca w menu mają `isLoadedEarly: true`: ich kod i dane wczytują się zaraz po starcie. Zostaw to dla jednego do trzech najczęstszych miejsc, bo każde to dodatkowe zapytanie na starcie.
 
 Po wdrożeniu nowej wersji otwarta karta może prosić o kawałek, którego już nie ma. Router odświeża wtedy stronę sam, raz. Gdy to nie pomoże, ekran mówi, że nie udało się go otworzyć. Odświeżenie zapomina niedokończone zapisy, dlatego serwer powinien trzymać pliki poprzedniej wersji co najmniej przez dzień.
 

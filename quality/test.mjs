@@ -40,6 +40,7 @@ const oneClient = 'project/one-client'
 const adapters = 'no-restricted-globals'
 const texts = 'project/texts-in-languages'
 const syntax = 'no-restricted-syntax'
+const below = 'project/pages-stay-below'
 const compilerOptions = {
   strict: true,
   jsx: 'react-jsx',
@@ -392,11 +393,47 @@ const cases = [
   ['valid formats in the domain', null, "export const money=(n:number)=>new Intl.NumberFormat('pl').format(n)", 'domain/valid.ts'],
   ['valid technical words', null, "export const Row=({isOn,name}:{isOn:boolean;name:string})=><p id='Row' role='status' className={isOn?'Big bold':'small'} data-state={isOn?'on':'off'}>{name} · {isOn&&name==='Enter'&&'→'}</p>"],
   ['valid error for programmers', null, "export const fail=()=>{throw new Error('No handler for this route')}"],
+  ['address of a page in a component', below, "declare const Link:(p:{to:string})=>null; export const Home=()=><Link to='/orders'/>", 'components/home.tsx'],
+  ['address in an expression', below, "declare const Link:(p:{to:string})=>null; export const Home=()=><Link to={'/orders'}/>", 'components/expression.tsx'],
+  ['filter of a page read by a component', below, "declare const useSearch:(o:{from:string})=>unknown; export const useFilter=()=>useSearch({from:'/orders/'})", 'integrations/useFilter.ts'],
+  ['page opened by a query', below, "declare const navigate:(o:{to:string})=>unknown; export const go=()=>navigate({to:'/orders'})", 'queries/go.ts'],
+  ['route taken by its name', below, "declare const getRouteApi:(id:string)=>unknown; export const route=getRouteApi('/orders/')", 'components/route.ts'],
+  ['address kept in a variable', below, "export const home='/orders'", 'components/variable.ts'],
+  ['address glued together', below, 'export const pathOf=(id:string)=>`/orders/${id}`', 'components/glued.ts'],
+  ['address in a condition', below, "declare const Link:(p:{to:string})=>null; export const Home=({isOn}:{isOn:boolean})=><Link to={isOn?'/orders':'.'}/>", 'components/condition.tsx'],
+  ['address compared', below, "export const isHere=(path:string)=>path.startsWith('/orders')", 'integrations/compared.ts'],
+  ['address given to the browser', below, "export const go=()=>{window.location.assign('/orders')}", 'integrations/location.ts'],
+  ['address in the domain', below, "export const pages=[{path:'/orders'}]", 'domain/pages.ts'],
+  ['start page in a component', below, "declare const Link:(p:{to:string})=>null; export const Home=()=><Link to='/'/>", 'components/start.tsx'],
+  ['start page opened by an adapter', below, "declare const navigate:(o:{to:string})=>unknown; export const go=()=>navigate({to:'/'})", 'integrations/start.ts'],
+  ['start page as a default', below, "export const Home=({to='/'}:{to?:string})=>to", 'components/default.tsx'],
+  ['start page when nothing else', below, "declare const Link:(p:{to:string})=>null; export const Home=({to}:{to?:string})=><Link to={to??'/'}/>", 'components/otherwise.tsx'],
+  ['address of a page nobody has yet', below, "declare const Link:(p:{to:string})=>null; export const Home=()=><Link to='/reports'/>", 'components/future.tsx'],
+  ['address with a filter', below, "export const late='/orders?invoice=stuck'", 'components/late.ts'],
+  ['valid files', null, "export const files=(name:string)=>['/logo.svg?v=2',`/icons/${name}.svg`,'/icons/sprite.svg#search']", 'components/files.ts'],
+  ['valid link to a file', null, 'export const Help=()=><a href="/help.pdf">{1}</a>', 'components/help.tsx'],
+  ['valid file next to a page', null, "export const banner='/orders/banner.png'", 'components/banner.ts'],
+  ['valid types and units', null, "export const isPdf=(type:string)=>type.endsWith('/pdf'); export const unit='/kg'", 'domain/units.ts'],
+  ['valid start compared', null, "export const isStart=(path:string)=>path==='/'", 'integrations/isStart.ts'],
+  ['valid key and address of the server', null, "export const query=(id:string)=>({queryKey:['/orders',id],url:'/orders'})", 'queries/key.ts'],
+  ['valid stream', null, "export const listen=()=>new EventSource('/orders')", 'integrations/stream.ts'],
+  ['valid other prefix', null, "export const base={baseUrl:'/v1',events:'/events'}", 'integrations/base.ts'],
+  ['valid address in a type', null, "type Paths={'/orders':{get:number}}; export type Read=Paths['/orders']['get']", 'queries/type.ts'],
+  ['valid address in a page', null, "declare const Link:(p:{to:string})=>null; export const Home=()=><Link to='/orders'/>"],
+  ['valid address from outside', null, "declare const Link:(p:{to:string})=>null; export const Go=({to}:{to:string})=><Link to={to}/>", 'components/go.tsx'],
+  ['valid API address', null, "declare const api:{GET(path:string):unknown}; export const load=()=>api.GET('/orders/list')", 'queries/list.ts'],
+  ['address after a changing part', below, "export const stock='/north/stock'", 'components/stock.ts'],
+  ['address before a number after a changing part', below, "export const pathOf=(id:string)=>'/north/stock/'+id", 'components/stockItem.ts'],
+  ['valid words with a slash next to pages of changing parts', null, "export const words=['/v1','/icons/arrow','/h']", 'components/words.ts'],
+  ['name in every language outside a route', texts, "declare const inLanguages:(t:object)=>object; export const name=inLanguages({pl:'Nowe zamówienie',en:'New order'})", 'components/name.ts'],
+  ['valid name of a page in its route', null, "declare const inLanguages:(t:object)=>object; export const name=inLanguages({pl:'Nowe zamówienie',en:'New order'})", 'routes/valid.ts'],
   ['plain JS', null, 'export const sum = (a,b) => a+b', 'features/sum.js'],
 ]
 try {
   process.chdir(temp)
   write('tsconfig.json', JSON.stringify({ compilerOptions, include: ['src'] }))
+  write('src/routes/__root.tsx', 'export const Route=1')
+  write('src/routeTree.gen.ts', "declare const tree: {\n  '/': { fullPath: '/' }\n  '/orders/': { fullPath: '/orders' }\n  '/orders/$orderId': { fullPath: '/orders/$orderId' }\n  '/$name/': { fullPath: '/$name/' }\n  '/$shop/$place': { fullPath: '/$shop/$place' }\n  '/$shop/stock': { fullPath: '/$shop/stock' }\n  '/$shop/stock/$itemId': { fullPath: '/$shop/stock/$itemId' }\n}")
   write('src/domain/language.ts', "export const languages=['pl','en']")
   write('package.json', JSON.stringify({ name: 'fixture', private: true, dependencies: { next: '16.5.3' } }))
   write(
@@ -422,13 +459,17 @@ try {
       messages,
     )
   }
+  rmSync('src/routes', { recursive: true })
+  // A new process, because this one has already read the configuration for an application with routes.
+  const [, plain] = run('eslint', 'eslint', ['--config', join(home, 'eslint.config.mjs'), 'src/components/home.tsx'])
+  verify('address in an application without these routes', !plain.includes('pages-stay-below') && !plain.includes('Oops'), plain)
   rmSync('src', { recursive: true })
   write('src/main.ts', "import './domain/x'; export const a=1")
   write('src/domain/x.ts', "import '@/components/y'; export const x=1")
   write('src/components/y.ts', "import '../domain/x'; export const y=1")
-  write('src/components/orphan.tsx', 'export const orphan = <div onClick={()=>{}}>OK</div>')
+  write('src/features/orphan.tsx', 'export const orphan = <div onClick={()=>{}}>OK</div>')
   mkdirSync('quality')
-  const configs = ['dependency-cruiser.cjs', 'oxlint.json', 'knip.json']
+  const configs = ['dependency-cruiser.cjs', 'oxlint.json', 'knip.json', 'knip.shared.json']
   const projects = ['tsconfig.json', 'tsconfig.vite.json', 'tsconfig.strict.json']
   for (const f of [...configs, ...projects]) copyFileSync(join(home, f), join('quality', f))
   const [arch, out] = run('dependency-cruiser', 'depcruise', [
@@ -445,6 +486,7 @@ try {
   )
   const [dead, od] = run('knip', 'knip', ['--config', 'quality/knip.json', '--include', 'files'])
   verify('unused file', dead === 1 && od.includes('orphan.tsx'), od)
+  write('src/components/spare.ts', 'export const spare=1')
   write('src/typecheck.ts', 'export const invalid:number = [1][5]')
   const languageTable = join(base, 'src/domain/language.ts')
   const hasLanguages = existsSync(languageTable)
@@ -488,6 +530,9 @@ try {
     viteTypes === 1 && ovt.includes('typecheck.ts') && ovt.includes('TS2322') && ovt.includes('TS4111'),
     ovt,
   )
+  rmSync('src/features/orphan.tsx')
+  const [, os1] = runner('dead')
+  verify('unused shared part is listed, not refused', /Not an error[^]*spare\.ts/.test(os1) && !/spare\.ts[^]*Not an error/.test(os1), os1)
   const [viteArch, ova] = runner('arch')
   verify(
     'Vite references aliases',
@@ -500,9 +545,21 @@ try {
   write('src/components/ui/box.ts', 'export const Box = 1')
   write('src/queries/api.gen.ts', '/* eslint-disable */\nexport const x: any = 1')
   write('src/components/up.ts', "import '../routes/index'")
+  write('src/routes/__root.tsx', 'export const Root = 1')
+  write('src/routes/other.ts', "import './index'; import './-part'")
+  write('src/routes/-part.ts', 'export const part = 1')
+  write('src/routes/index.test.ts', "import './index'")
+  write('src/features/Orders.ts', "import './Help.texts'; import './Orders/Row'")
+  write('src/features/Orders/Row.ts', 'export const Row = 1')
+  write('src/features/Help.texts.ts', 'export const texts = 1')
   write('src/components/Loose.tsx', 'export const Loose = () => <Label>Name</Label>')
   write('src/components/ui/label.tsx', 'export const Label = (props: object) => <label {...props} />')
   const [, routes] = run('dependency-cruiser', 'depcruise', ['--config', 'quality/dependency-cruiser.cjs', 'src'])
+  verify('page imports a page', routes.includes('pages-know-no-pages: src/features/Orders.ts → src/features/Help.texts.ts'), routes)
+  verify('valid section of the same page', !routes.includes('Orders/Row.ts'), routes)
+  verify('route imports a route', routes.includes('routes-know-no-routes: src/routes/other.ts → src/routes/index.ts'), routes)
+  verify('valid test of a route', !routes.includes('src/routes/index.test.ts'), routes)
+  verify('valid private part of a route', !routes.includes('src/routes/-part.ts'), routes)
   verify('component imports a route', routes.includes('no-upward-imports'), routes)
   const [a11yLabels, labels] = run('oxlint', 'oxlint', ['--config', 'quality/oxlint.json', '--format', 'unix', '--no-ignore', 'src'])
   verify('label without a control', a11yLabels === 1 && /Loose\.tsx.*label-has-associated-control/.test(labels), labels)
