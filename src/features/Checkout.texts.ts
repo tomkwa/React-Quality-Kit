@@ -33,9 +33,7 @@ export const texts = inLanguages({
     notOrdered: 'Nie zamówiono.',
     refused: 'Serwer odmówił. Sprawdź cenę i spróbuj ponownie.',
     reasons: {
-      401: 'Wygasło logowanie. Zaloguj się w drugiej karcie i spróbuj ponownie.',
       403: 'Nie masz prawa składać zamówień.',
-      429: 'Za dużo prób naraz. Odczekaj chwilę i spróbuj ponownie.',
     },
     unknown: 'Nie wiemy, czy zamówienie doszło.',
     waysOut: 'Kliknij „Sprawdź i dokończ”, nie zapłacisz drugi raz. Żeby poprawić cenę, porzuć próbę.',
@@ -72,9 +70,7 @@ export const texts = inLanguages({
     notOrdered: 'Nothing was ordered.',
     refused: 'The server refused. Check the price and try again.',
     reasons: {
-      401: 'Your sign-in has expired. Use another tab to sign in, then try again.',
       403: 'You are not allowed to place orders.',
-      429: 'Too many attempts at once. Wait a moment and try again.',
     },
     unknown: 'We do not know whether the order went through.',
     waysOut: 'Click “Check and finish”. You will not pay twice. To correct the price, give up this attempt.',

@@ -41,6 +41,7 @@ const adapters = 'no-restricted-globals'
 const texts = 'project/texts-in-languages'
 const syntax = 'no-restricted-syntax'
 const below = 'project/pages-stay-below'
+const look = 'project/look-in-the-kit'
 const compilerOptions = {
   strict: true,
   jsx: 'react-jsx',
@@ -242,6 +243,7 @@ const cases = [
     null,
     `import {useState} from 'react'
     export function View(){const [n,setN]=useState(0);return <button onClick={()=>setN(x=>x+1)}>{n}</button>}`,
+    'components/ui/counter.tsx',
   ],
   [
     'valid integration',
@@ -423,17 +425,53 @@ const cases = [
   ['valid address from outside', null, "declare const Link:(p:{to:string})=>null; export const Go=({to}:{to:string})=><Link to={to}/>", 'components/go.tsx'],
   ['valid API address', null, "declare const api:{GET(path:string):unknown}; export const load=()=>api.GET('/orders/list')", 'queries/list.ts'],
   ['address after a changing part', below, "export const stock='/north/stock'", 'components/stock.ts'],
-  ['address before a number after a changing part', below, "export const pathOf=(id:string)=>'/north/stock/'+id", 'components/stockItem.ts'],
+  ['address before a number after a changing part', below, "export const pathOf=(id:string)=>'/north/box/'+id", 'components/stockItem.ts'],
   ['valid words with a slash next to pages of changing parts', null, "export const words=['/v1','/icons/arrow','/h']", 'components/words.ts'],
   ['name in every language outside a route', texts, "declare const inLanguages:(t:object)=>object; export const name=inLanguages({pl:'Nowe zamówienie',en:'New order'})", 'components/name.ts'],
   ['valid name of a page in its route', null, "declare const inLanguages:(t:object)=>object; export const name=inLanguages({pl:'Nowe zamówienie',en:'New order'})", 'routes/valid.ts'],
+  ['button written by hand', look, 'export const Send=()=><button type="button">{1}</button>'],
+  ['select written by hand', look, 'export const One=()=><select aria-label={`${1}`}><option>{1}</option></select>'],
+  ['color from the palette', look, 'export const Good=()=><p className="font-medium text-green-800">{1}</p>'],
+  ['color in an object', look, "export const looks={bad:'hover:bg-red-50'}"],
+  ['color in a template', look, "export const Good=({isOn}:{isOn:boolean})=><p className={`p-2 ${isOn?'text-white':''}`}>{1}</p>"],
+  ['color by its number', look, 'export const Good=()=><p className="text-[#16a34a]">{1}</p>'],
+  ['color in a style', look, "export const Good=()=><p style={{color:'#16a34a'}}>{1}</p>"],
+  ['color of one edge', look, 'export const Edge=()=><p className="border-t-gray-200">{1}</p>'],
+  ['color of an inner ring', look, 'export const Edge=()=><p className="focus:inset-ring-red-500/50">{1}</p>'],
+  ['white edge', look, 'export const Edge=()=><p className="border-b-white">{1}</p>'],
+  ['color by its name in a style', look, "export const Edge=()=><p style={{color:'red'}}>{1}</p>"],
+  ['color inside a border', look, "export const Edge=({n}:{n:number})=><p style={{border:`${n}px solid #ccc`}}>{1}</p>"],
+  ['color of a drawing', look, 'export const Line=()=><svg><path d="M0 0" stroke="#16a34a"/></svg>'],
+  ['dialog written by hand', look, 'export const Ask=()=><dialog open>{1}</dialog>'],
+  ['color of a drawing in a condition', look, "export const Line=({isOn}:{isOn:boolean})=><svg><path d='M0 0' stroke={isOn?'#16a34a':'currentColor'}/></svg>"],
+  ['color in a condition of a style', look, "export const Edge=({isOn}:{isOn:boolean})=><p style={{color:isOn?'red':'var(--good)'}}>{1}</p>"],
+  ['color by its name inside a border', look, "export const Edge=()=><p style={{border:'1px solid red'}}>{1}</p>"],
+  ['color by its name in a class', look, 'export const Edge=()=><p className="bg-[red] inset-shadow-black">{1}</p>'],
+  ['mixed color in a class', look, 'export const Edge=()=><p className="bg-[color-mix(in_oklch,red,white)]">{1}</p>'],
+  ['color as its own class', look, 'export const Edge=()=><p className="hover:[color:#16a34a]">{1}</p>'],
+  ['color of a drawing kept in an object', look, 'export const icons={good:<svg><path d="M0 0" stroke="#16a34a"/></svg>}'],
+  ['color of a style kept in an object', look, "export const marks={good:<p style={{color:'red'}}>{1}</p>}"],
+  ['color of a wide screen', look, "export const Edge=()=><p style={{background:'color(display-p3 1 0 0)'}}>{1}</p>"],
+  ['long name of a color', look, "export const Edge=()=><p style={{color:'mediumaquamarine'}}>{1}</p>"],
+  ['valid font with a color in its name', null, "export const Edge=()=><p style={{fontFamily:'red, serif',gridArea:'gold'}}>{1}</p>"],
+  ['valid size as its own class', null, 'export const Edge=()=><p className="[mask-type:luminance] [--gap:1rem] [border-color:var(--good)]">{1}</p>'],
+  ['valid prop called color of an own component', null, "declare const Badge:(p:{color:string;fill:string})=>null; export const Good=()=><Badge color='good' fill='solid'/>"],
+  ['valid mix of named colors', null, "export const Edge=()=><p style={{color:'color-mix(in oklch, var(--good) 50%, transparent)',background:'no-repeat center/cover url(/red.png)'}}>{1}</p>"],
+  ['valid question about a color', null, "export const Edge=({kind}:{kind:string})=><p style={{height:kind==='red'?1:2}}>{1}</p>"],
+  ['valid size in brackets', null, 'export const Edge=()=><p className="w-[200px] border-[3px] text-[13px] bg-[var(--good)]">{1}</p>'],
+  ['valid drawing in the color of its text', null, 'export const Line=()=><svg><path d="M0 0" stroke="currentColor" fill="none"/></svg>'],
+  ['valid place and size in a style', null, "export const Row=({y}:{y:number})=><p style={{height:y,transform:`translateY(${y}px)`,color:'var(--good)'}}>{1}</p>"],
+  ['valid color that is data', null, "export const products=[{name:'t-1',color:'red'}]; export const hash='#orders'; export const size='red-100'; export const sku='box-red-100'"],
+  ['valid colors with a meaning', null, 'export const Good=()=><p className="border-2 text-sm text-good bg-muted from-background to-muted">{1}</p>'],
+  ['valid control in the kit', null, 'export const Select=()=><select aria-label={`${1}`}><option>{1}</option></select>', 'components/ui/select.tsx'],
   ['plain JS', null, 'export const sum = (a,b) => a+b', 'features/sum.js'],
 ]
 try {
   process.chdir(temp)
   write('tsconfig.json', JSON.stringify({ compilerOptions, include: ['src'] }))
+  write('src/index.css', '--color-good: var(--good);')
   write('src/routes/__root.tsx', 'export const Route=1')
-  write('src/routeTree.gen.ts', "declare const tree: {\n  '/': { fullPath: '/' }\n  '/orders/': { fullPath: '/orders' }\n  '/orders/$orderId': { fullPath: '/orders/$orderId' }\n  '/$name/': { fullPath: '/$name/' }\n  '/$shop/$place': { fullPath: '/$shop/$place' }\n  '/$shop/stock': { fullPath: '/$shop/stock' }\n  '/$shop/stock/$itemId': { fullPath: '/$shop/stock/$itemId' }\n}")
+  write('src/routeTree.gen.ts', "declare const tree: {\n  '/': { fullPath: '/' }\n  '/orders/': { fullPath: '/orders' }\n  '/orders/$orderId': { fullPath: '/orders/$orderId' }\n  '/$name/': { fullPath: '/$name/' }\n  '/$shop/$place': { fullPath: '/$shop/$place' }\n  '/$shop/stock': { fullPath: '/$shop/stock' }\n  '/$shop/box/$itemId': { fullPath: '/$shop/box/$itemId' }\n}")
   write('src/domain/language.ts', "export const languages=['pl','en']")
   write('package.json', JSON.stringify({ name: 'fixture', private: true, dependencies: { next: '16.5.3' } }))
   write(
@@ -577,9 +615,27 @@ try {
   write('src/integrations/backwards.ts', "import '../queries/api'")
   write('src/stores/basket.ts', 'export const basket = 1')
   write('src/integrations/storage.ts', "import '../stores/basket'")
+  const doors = { kit: '@base-ui/react/dialog', variants: 'class-variance-authority', virtual: '@tanstack/react-virtual', query: '@tanstack/react-query' }
+  write('src/index.css', '--color-good: var(--good);')
+  for (const [name, library] of Object.entries(doors)) write(`src/features/${name}.ts`, `import '${library}'`)
+  write('src/components/ui/dialog.ts', "import '@base-ui/react/dialog'")
+  write('src/queries/boxes.ts', "import '@tanstack/react-query'; import './api.gen'")
+  write('src/features/server.ts', "import '../queries/api.gen'")
   const clients = { static: "import 'openapi-fetch'", dynamic: "export const load=()=>import('openapi-fetch')", required: "require('openapi-fetch')" }
   for (const [name, code] of Object.entries(clients)) write(`src/queries/${name}.js`, code)
   const [, network] = run('dependency-cruiser', 'depcruise', ['--config', 'quality/dependency-cruiser.cjs', 'src'])
+  for (const [name, rule] of [['kit', 'kit-library-only-in-the-kit'], ['variants', 'kit-library-only-in-the-kit'], ['virtual', 'virtual-list-only-in-an-adapter'], ['query', 'query-library-only-in-queries'], ['server', 'server-types-only-in-queries']]) {
+    verify(`past the door: ${name}`, network.includes(`${rule}: src/features/${name}.ts`), network)
+    rmSync(`src/features/${name}.ts`)
+  }
+  write('src/index.css', '')
+  write('src/features/kit.ts', "import '@base-ui/react/dialog'")
+  const [, free] = run('dependency-cruiser', 'depcruise', ['--config', 'quality/dependency-cruiser.cjs', 'src'])
+  verify('valid own look of an application that only installed the kit', !free.includes('kit-library-only-in-the-kit'), free)
+  rmSync('src/features/kit.ts')
+  verify('valid library behind its door', !/only-in-[a-z-]+: src\/(?:components\/ui\/dialog|queries\/boxes)/.test(network), network)
+  rmSync('src/components/ui/dialog.ts')
+  rmSync('src/queries/boxes.ts')
   verify('network taken past the API client', network.includes('network-only-through-api: src/components/network.ts'), network)
   verify('valid network under the API client', !network.includes('network-only-through-api: src/queries/api.ts'), network)
   for (const name of Object.keys(clients)) {

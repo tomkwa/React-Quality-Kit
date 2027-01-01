@@ -7,8 +7,8 @@ import { Notice } from '@/components/Notice'
 import { Button } from '@/components/ui/button'
 import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
+import { useReason } from '@/components/useReason'
 import { changedByOthers, editNote, limit, problemOfNote, unsavedIn, type Draft } from '@/domain/note'
-import { reasonOf } from '@/domain/refusal'
 import { useTexts } from '@/integrations/language'
 import { useListedOrder, useOrder, useOrderNote, type Order } from '@/queries/orders'
 import { texts } from './OrderNote.texts'
@@ -179,18 +179,20 @@ function NoteState({ order, save, mine, draft }: FormProps) {
 
 function Unknown({ refusal }: { refusal: Save['refusal'] }) {
   const t = useTexts(texts)
-  return <Notice tone="warn">{[t.unknown, refusal && reasonOf(t.reasons, refusal), t.waysOut].filter(Boolean).join(' ')}</Notice>
+  const reasonOf = useReason(t.reasons)
+  return <Notice tone="warn">{[t.unknown, refusal && reasonOf(refusal), t.waysOut].filter(Boolean).join(' ')}</Notice>
 }
 
 function Unsaved({ refusal, draft, saved }: { refusal: Save['refusal']; draft: Draft; saved: string }) {
   const t = useTexts(texts)
+  const reasonOf = useReason(t.reasons)
   const theirs = changedByOthers(draft, saved) && t.theirs(saved)
-  const refused = refusal && !(theirs && refusal.status === 412) && `${t.notSaved} ${reasonOf(t.reasons, refusal) ?? t.refused}`
+  const refused = refusal && !(theirs && refusal.status === 412) && `${t.notSaved} ${reasonOf(refusal) ?? t.refused}`
   if (!theirs && !refused) return <p className="text-muted-foreground">{t.unsaved}</p>
   return <Notice tone={refused ? 'error' : 'warn'}>{[refused, theirs].filter(Boolean).join(' ')}</Notice>
 }
 
 function Saved({ isMine }: { isMine: boolean }) {
   const t = useTexts(texts)
-  return <Notice tone="good">{isMine ? t.saved : t.savedThenChanged}</Notice>
+  return <Notice tone="saved">{isMine ? t.saved : t.savedThenChanged}</Notice>
 }

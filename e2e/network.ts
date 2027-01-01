@@ -1,24 +1,7 @@
-import { randomUUID } from 'node:crypto'
-import type { APIRequestContext, Page, Route } from '@playwright/test'
-import { expect } from './test.ts'
+import type { Page, Route } from '@playwright/test'
 
 // The development server closes idle connections, which Playwright reports as ECONNRESET.
-const maxRetries = 3
-
-export async function newOrder(request: APIRequestContext, orderId: string = randomUUID(), amountCents = 10_000) {
-  const answer = await request.post('/api/orders', { headers: { 'Idempotency-Key': randomUUID() }, data: { orderId, amountCents }, maxRetries })
-  expect(answer.status()).toBe(200)
-  return orderId
-}
-
-export const readOrder = async (request: APIRequestContext, orderId: string) => (await request.get(`/api/orders/${orderId}`, { maxRetries })).json()
-
-// Someone else saves the same order, with a number and a version of their own.
-export async function someoneNotes(request: APIRequestContext, orderId: string, note: string) {
-  const { version } = await readOrder(request, orderId)
-  const headers = { 'Idempotency-Key': randomUUID(), 'If-Match': `"${version}"` }
-  expect((await request.put(`/api/orders/${orderId}/note`, { headers, data: { note }, maxRetries })).status()).toBe(200)
-}
+export const maxRetries = 3
 
 // Keeps what was sent, so a scenario can tell a repeat from a second save.
 export async function onSave(page: Page, handler: (route: Route, turn: number) => Promise<unknown>) {
@@ -40,8 +23,8 @@ export const loseAnswer = async (route: Route) => {
 }
 
 // Only reading fails. A save goes on as it would.
-export const breakReads = (page: Page, orderId: string, status: number) =>
-  page.route(`**/api/orders/${orderId}`, (route) => (route.request().method() === 'GET' ? refuse(status, 'BROKEN')(route) : route.fallback()))
+export const breakReadsOf = (page: Page, address: string, status: number) =>
+  page.route(address, (route) => (route.request().method() === 'GET' ? refuse(status, 'BROKEN')(route) : route.fallback()))
 
 // Holds an answer back until the scenario lets it go, however late the request comes.
 export function gate() {

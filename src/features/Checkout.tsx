@@ -8,15 +8,15 @@ import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
+import { Select } from '@/components/ui/select'
+import { useReason } from '@/components/useReason'
+import { discounts } from '@/domain/discount'
 import { maximum, moneyIn, parseCents, problemOfPrice } from '@/domain/money'
-import { reasonOf } from '@/domain/refusal'
 import { useLanguage, useTexts } from '@/integrations/language'
 import { useNewOrder, useOrder, useQuote, type Order } from '@/queries/orders'
 import { texts } from './Checkout.texts'
 
 type Save = ReturnType<typeof useNewOrder>
-
-const discounts = [0, 10, 20, 30, 40, 50]
 
 const placeNew = () => ({ to: '/checkout/$orderId', params: { orderId: crypto.randomUUID() } }) as const
 
@@ -54,7 +54,7 @@ function Reading({ order }: { order: ReturnType<typeof useOrder> }) {
   return order.isError && <LoadProblem text={t.notRead} query={order} />
 }
 
-const tones = { placed: 'good', taken: 'error', found: 'good', gone: 'error' } as const
+const tones = { placed: 'saved', taken: 'error', found: 'good', gone: 'error' } as const
 
 function Result({ outcome, order }: { outcome: keyof typeof tones; order: Order | null | undefined }) {
   const t = useTexts(texts)
@@ -147,18 +147,17 @@ function OrderForm({ save, form }: { save: Save; form: ReturnType<typeof useOrde
             </div>
             <div className="grid content-start gap-2">
               <Label htmlFor={`${id}discount`}>{t.discount}</Label>
-              <select
+              <Select
                 id={`${id}discount`}
                 value={form.discount}
                 onChange={form.change(form.setDiscount)}
-                className="h-8 rounded-lg border border-input bg-background px-2.5 text-sm"
               >
                 {discounts.map((percent) => (
                   <option key={percent} value={percent}>
                     {percent}%
                   </option>
                 ))}
-              </select>
+              </Select>
             </div>
           </fieldset>
           <Due quote={form.quote} />
@@ -205,13 +204,15 @@ function Due({ quote }: { quote: ReturnType<typeof useQuote> }) {
 
 function OrderState({ save, isWaiting }: { save: Save; isWaiting: boolean }) {
   const t = useTexts(texts)
+  const reasonOf = useReason(t.reasons)
   if (save.isSaving) return <Notice tone="wait">{save.isChecking ? t.checking : t.sending}</Notice>
   if (save.isUnknown) return <Unknown refusal={save.refusal} />
-  if (save.refusal) return <Notice tone="error">{`${t.notOrdered} ${reasonOf(t.reasons, save.refusal) ?? t.refused}`}</Notice>
+  if (save.refusal) return <Notice tone="error">{`${t.notOrdered} ${reasonOf(save.refusal) ?? t.refused}`}</Notice>
   return isWaiting && <Notice tone="wait">{t.waitingForPrice}</Notice>
 }
 
 function Unknown({ refusal }: { refusal: Save['refusal'] }) {
   const t = useTexts(texts)
-  return <Notice tone="warn">{[t.unknown, refusal && reasonOf(t.reasons, refusal), t.waysOut].filter(Boolean).join(' ')}</Notice>
+  const reasonOf = useReason(t.reasons)
+  return <Notice tone="warn">{[t.unknown, refusal && reasonOf(refusal), t.waysOut].filter(Boolean).join(' ')}</Notice>
 }

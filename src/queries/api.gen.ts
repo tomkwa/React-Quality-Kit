@@ -56,8 +56,8 @@ export interface paths {
                 content: {
                     "application/json": {
                         orderId: string;
-                        amountCents: number;
-                        discountPct?: number;
+                        amountCents: components["schemas"]["Price"];
+                        discountPct?: components["schemas"]["Discount"];
                     };
                 };
             };
@@ -98,8 +98,8 @@ export interface paths {
             requestBody: {
                 content: {
                     "application/json": {
-                        amountCents: number;
-                        discountPct?: number;
+                        amountCents: components["schemas"]["Price"];
+                        discountPct?: components["schemas"]["Discount"];
                     };
                 };
             };
@@ -227,6 +227,10 @@ export interface components {
             /** @enum {string} */
             invoice: "issued" | "waiting" | "stuck";
         };
+        /** @description What a person may order for, in the smallest coin. */
+        Price: number;
+        /** @description In percent. */
+        Discount: number;
     };
     responses: never;
     parameters: {

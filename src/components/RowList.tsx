@@ -23,7 +23,7 @@ export function RowList<Row>({ label, rows, pathOf, cameFrom, query, children }:
   return (
     <div ref={setFrame} data-scroll-restoration-id="rows" aria-busy={query.isPlaceholderData} className="min-h-0 flex-1 overflow-y-auto border-t aria-busy:opacity-60">
       <ul aria-label={label} className="relative" style={{ height }}>
-        {visible.map(({ index, start }) => {
+        {visible.map(({ index, start, size }) => {
           const row = rows[index]
           return (
             row && (
@@ -32,8 +32,8 @@ export function RowList<Row>({ label, rows, pathOf, cameFrom, query, children }:
                 aria-posinset={index + 1}
                 aria-setsize={query.hasNextPage ? -1 : rows.length}
                 data-last-opened={cameFrom === pathOf(row) || undefined}
-                className="absolute inset-x-0 top-0 h-14 border-b"
-                style={{ transform: `translateY(${start}px)` }}
+                className="absolute inset-x-0 top-0 border-b"
+                style={{ height: size, transform: `translateY(${start}px)` }}
               >
                 {children(row, { tabIndex: index < firstInView ? -1 : 0 })}
               </li>

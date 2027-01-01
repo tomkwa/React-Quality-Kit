@@ -1,58 +1,67 @@
 # React engineering rules
 
-Applies to this application's React and TypeScript source under `src/`. Follow the existing router, UI kit, package manager, API layer and tests. The quality tools have their own npm lockfile. Do not introduce a library just because this document mentions it.
+Applies to this application's React and TypeScript source under `src/`. Most rules are checked by `node quality/run.mjs strict`, which says what to do. This file holds what a machine cannot tell you. Do not add a library just because this file mentions it. `quality/` has its own npm lockfile.
 
 ## API and fake API
 
 - `contract/openapi.json` is the only description of the API. After changing it run `npm run api:types`. Never edit `src/queries/api.gen.ts` or `src/routeTree.gen.ts` by hand.
-- `npm run dev` uses the fake API in `mock/handlers.ts`. `mock/api.ts` keeps the agreement by itself: it checks every request and answer against the contract, numbers saves, compares versions and undoes a refused save. A handler is a `case` named like the contract, such as `'PUT /orders/{orderId}/note'`. It gets `params`, `query`, `body` and `state`. A read returns the data without `version`, or `undefined` when there is no such record, a list whose rows have a `version` adds `versionOf('/orders/7')` to each of them. A write changes `state` and returns nothing, or returns the code of the rule that refused it, such as `'TOO_MANY'`. Keep fake data in `createState`: every browser test starts with its own copy. `API_URL=http://127.0.0.1:3000 npm run dev` uses a real one.
-- Without a connection every request fails at once and the screen says so. `networkMode: 'always'` and `retry: false` in `src/main.tsx` do that. The TanStack defaults wait and repeat in silence.
+- `npm run dev` uses the fake API in `mock/handlers/`, one file with its own test for each subject, named once in `mock/handlers.ts`. `mock/api.ts` keeps the agreement by itself: it checks every request and answer against the contract, numbers saves, compares versions and undoes a refused save. A handler is a function in `answers`, named like the contract, such as `'PUT /orders/{orderId}/note'`. It gets `params`, `query`, `body` and the `state` of its subject, and `all` with the state of the others when one operation changes two. A read returns the data without `version`, or `undefined` when there is no such record, a list whose rows have a `version` adds `versionOf('/orders/7')` to each of them. A write changes `state` and returns nothing, or returns the code of the rule that refused it, such as `'TOO_MANY'`. Keep fake data in `createState`: every browser test starts with its own copy. `API_URL=http://127.0.0.1:3000 npm run dev` uses a real one.
+- Without a connection every request fails at once and the screen says so.
 - `answer(api.GET(...))` gives the data. Every answer that is not a success throws `ApiError`, so there is no `error` to check. `isRefusal(error)` is true below 500: the server has decided. Nothing was saved, except at 410: this save was done, but its record has been removed since. One more exception: 401, 403 or 429 to a repeat, or to the read that checks an attempt, says nothing about the first attempt. Any other error, also 500 or a lost connection, means that nobody knows.
 - The part of the address after `?` is read as plain text, so `?order=1001` gives `'1001'`. Read it in `validateSearch` with a default for nonsense.
 - A mockup is a throwaway draft with invented data in `tmp/`. It is connected to nothing, its code is never copied, and it is deleted once the feature is accepted.
 
 ## Samples
 
-`src/features/OrderNote.tsx` changes an existing record, `src/features/Checkout.tsx` creates a new one and `src/features/Orders.tsx` is a long list with a filter. Their scenarios are in `e2e/`, with helpers for lost, late and refused answers in `e2e/network.ts`. They show the style and one way to number a save. In the first two, `stageOf` decides in one place what is known about the record, before any part of the screen is drawn. A save whose end nobody knows has two ways out: repeat it, or give it up. Giving up first reads the record, and the form opens only when it is known that nothing was saved. Take what fits your screen and do not bend the screen to fit them.
+`src/features/OrderNote.tsx` changes an existing record, `src/features/Checkout.tsx` creates a new one and `src/features/Orders.tsx` is a long list with a filter. Their scenarios are in `e2e/`, with helpers for lost, late and refused answers in `e2e/network.ts` and for orders in `e2e/orders.ts`. In the first two, `stageOf` decides in one place what is known about the record. A save whose end nobody knows has two ways out: repeat it, or give it up. Giving up first reads the record, and the form opens only when it is known that nothing was saved. Take what fits your screen and do not bend the screen to fit them.
 
 ## Pages and shared parts
 
 A page is made of shared parts. A shared part never knows a page. So a page can be deleted, and nothing that other pages also use has to change.
 
-1. **A page** is its route in `src/routes/` and its screen in `src/features/`, with its texts. It is the only place that knows its address, its filter and its name.
-2. **A shared part** is everything in `src/components`, `src/queries`, `src/integrations` and `src/domain`, and `src/hooks` and `src/stores` when there are any. What depends on the page comes in as a prop: `<BackToList to="/orders">`. An address of a page written in a shared part is an error.
+1. **A page** is its route in `src/routes/` and its screen in `src/features/`, with its texts.
+2. **A shared part** is everything in `src/components`, `src/queries`, `src/integrations` and `src/domain`, and `src/hooks` and `src/stores` when there are any. What depends on the page comes in as a prop: `<BackToList to="/orders">`.
 3. **The menu builds itself.** A page puts itself there, in its route: `staticData: { menu: { place: 1, name: inLanguages({ pl: 'Zamówienia', en: 'Orders' }) } }`. Never add a link to `Shell`.
 4. **A page never imports another page.** When two need the same thing, move it to a shared part. A page may link to another page.
-5. **A section of a page** is a component of its own, with its own texts and its own state. The page only puts sections one under another. What a section needs comes as a prop, and sections do not know each other. So one can be deleted or replaced by a new one in a single place of the page. When a page outgrows one file, it becomes a folder: `src/features/Orders/index.tsx` and a file for each section beside it.
+5. **A section of a page** is a component of its own, with its own texts and its own state. What it needs comes as a prop, and sections do not know each other. When a page outgrows one file, it becomes a folder: `src/features/Orders/index.tsx` and a file for each section beside it.
 6. **A new look is a new component.** When one page needs something a shared part cannot do, write it in the page. Do not add a switch to the shared part for one page. Move it up when a second page needs it. When you do change a shared part, it has to work as before for everybody else: run the scenarios of every page that uses it, and leave alone a part that no page uses now, because nothing would show that you broke it.
-7. **Deleting a page or a section**: delete its route, its screen with its texts and its scenarios, or only the files of the section. Then run `node quality/run.mjs check`. It names every `Link` and `navigate` that led there from other pages. An address put together from pieces it cannot see, so search for those. It also lists the shared parts nobody uses now. That list is not an error: keep what the next page will need. When you delete the last page, add the new one before you run the checks: with no page at all the types complain in `Shell` and `NoSuchPage`, and these are not what to change.
+7. **Deleting a page or a section**: delete its route, its screen with its texts and its scenarios, or only the files of the section. Then run `node quality/run.mjs check`. It names every `Link` and `navigate` that led there. Search yourself for an address put together from pieces. The list of shared parts nobody uses now is not an error. Instead of the last page, add the new one first.
+8. **The look lives in `src/components/ui/` and the colors in `src/index.css`.** A color has a name that says what it means: `text-good`, `text-warn`, `text-destructive`. When a control or a color is missing, add it there.
 
-A write requires the header `Idempotency-Key`: the number of one decision, the same when it is repeated. Every write under an address with an ID in it also requires `If-Match` with the version the person saw. Reads and writes return the whole record with `version`. `node quality/run.mjs contract` checks that the contract asks for them.
+## Subjects
+
+A subject is one kind of document with its rules, such as orders. Its queries, fake server, test helpers and tests are files of its own: `src/queries/orders.ts`, `mock/handlers/orders.ts`, `e2e/orders.ts`. So a subject can be added or deleted without touching the others or the shared test code.
+
+- A save names its subject: `useSave({ kind: 'order', … })`. An order 7 and a return 7 are two documents. What every refused save can say, such as an expired sign-in, comes from `useReason`, the screen adds only its own reasons.
+- The names of the server end in `src/queries/`. When the server renames a field or a value and its meaning stays, translate it there, where the answer comes in and where a save goes out, and change no screen.
+- A limit that the screen checks and the server too has a test that asks both, like in `mock/handlers/orders.test.ts`.
+
+A write requires the header `Idempotency-Key`: the number of one decision, the same when it is repeated. Every write under an address with an ID in it also requires `If-Match` with the version the person saw. Reads and writes return the whole record with `version`.
 
 ## Fast like a desktop program
 
-A click shows something at once, going back is instant, waiting for the server happens in the background. Reasons and numbers are in `docs/architektura.md`.
+A click shows something at once, going back is instant, waiting for the server happens in the background. Reasons are in `docs/architektura.md`.
 
-1. **Ask before the click.** Every place to go is a `Link`. Hover, keyboard focus and touch start the `loader` of its route. A route whose screen reads something known from the address has a loader that starts all those reads side by side, with the same query options as the screen: `prepareOrder(context.client, params.orderId)`. The loader returns no promise. A returned promise holds the click back until the server answers.
+1. **Ask before the click.** Every place to go is a `Link`. Hover, keyboard focus and touch start the `loader` of its route. A route whose screen reads something known from the address has a loader that starts all those reads side by side, with the same query options as the screen: `prepareOrder(context.client, params.orderId)`. The loader returns no promise, because that would hold the click back.
 2. **Never clear the screen.** The menu stays. While a record is on its way, show what the list already knows about it (`useListedOrder`), and keep it when the read fails. While a new filter is on its way, keep the old rows, dimmed, with a text that says so (`keepPreviousData`). What is not known yet cannot be edited.
-3. **Memory first, server behind it.** The defaults are in `src/main.tsx`. Kept data is shown at once also when it is old, so `staleTime` saves requests and does not make a screen faster. 30 seconds for lists. 5 seconds and `refetchOnWindowFocus: 'always'` for a record that somebody may change. 0 for a price or a limit the person decides by.
+3. **Memory first, server behind it.** `staleTime`: 30 seconds for lists. 5 seconds and `refetchOnWindowFocus: 'always'` for a record that somebody may change. 0 for a price or a limit the person decides by.
 4. **After a save, one function per record** stops the reads under way, puts the answer into the record and into its row in every list, then invalidates the lists without waiting for them. Skip the lists only when they neither show, search nor sort by what has changed. See `show` in `src/queries/orders.ts`.
 5. **A list** keeps its filter in the address, loads pages by the last row and not by a page number, and draws only visible rows (`RowList`). `validateSearch` returns every key, also when it is `undefined`: a key it leaves out comes back to the screen as raw text.
-6. **Going back** returns to the same filter, place and row. A row's `Link` leaves the address of its list in the state of the new entry (`state={{ listBefore: '/orders' }}`), so the way back is known also after a reload or after Back from another screen. With it `BackToList` goes one step back, without it, it is a plain link. Arrows move between rows, also right after a click in the menu. Enter opens, Esc goes back.
+6. **Going back** returns to the same filter, place and row. A row's `Link` leaves the address of its list in the state of the new entry (`state={{ listBefore: '/orders' }}`) and the row finds its own address with the same `linkTo` as the link, so the way back is known also after a reload or after Back from another screen. With it `BackToList` goes one step back, without it, it is a plain link. Arrows move between rows, also right after a click in the menu. Enter opens, Esc goes back.
 7. `isLoadedEarly: true` in the menu entry only for the one to three main pages.
-8. Never say "saved" before the server does. Never keep data on the disk of the computer. The chosen language is the only thing kept there.
+8. Never say "saved" before the server does. Say it with `<Notice tone="saved">`: after every scenario a shared check looks for this tone next to an error. Never keep data on the disk of the computer. The chosen language is the only thing kept there.
 
 ## Languages
 
-Every text for people exists in every language of the application, from the first screen on. The table of languages is `src/domain/language.ts`, the first one is the default.
+Every text for people exists in every language of the application, from the first screen on.
 
-1. **Texts live next to their screen**, in `Orders.texts.ts` beside `Orders.tsx`: `export const texts = inLanguages({ pl: {…}, en: {…} })`. A missing or a surplus text in any language is a type error. The screen takes them with `const t = useTexts(texts)` from `src/integrations/language.ts` and shows `{t.title}`. Labels such as `aria-label` and `placeholder` are texts too. The rule `project/texts-in-languages` stops most texts written anywhere else in `src/`, but not a single word kept in a variable, so look for those yourself.
-2. **Write whole sentences.** What changes inside goes in as a parameter, because the order of words differs. The first language gives its type, `(orderId: string) => …`, the others only its name, `(orderId) => …`. Never glue a sentence from pieces, never translate word for word, and do not reuse one text in two places only because the Polish is the same.
-3. **Keep the fact, not the sentence.** State, `src/domain` and the server give a code, such as `'tooMuch'` or the status 403. The sentence is chosen while drawing. That is why a message already on the screen changes its language too.
+1. **Texts live next to their screen**, in `Orders.texts.ts` beside `Orders.tsx`: `export const texts = inLanguages({ pl: {…}, en: {…} })`. The screen takes them with `const t = useTexts(texts)` from `src/integrations/language.ts` and shows `{t.title}`. A single word kept in a variable escapes the check, so look for those yourself.
+2. **Write whole sentences.** What changes inside goes in as a parameter, because the order of words differs. Never glue a sentence from pieces, never translate word for word, and do not reuse one text in two places only because the Polish is the same.
+3. **Keep the fact, not the sentence.** State, `src/domain` and the server give a code, such as `'tooMuch'` or the status 403. The sentence is chosen while drawing.
 4. **Numbers, money and dates** are formatted in `src/domain/`, nowhere else. A screen asks for its language: `moneyIn(useLanguage())` from `src/domain/money.ts`. **Plurals** belong to the sentence, so the file with texts makes them, once for each language: `const pl = pluralIn('pl')`, then `pl(count, { one, few, many, other })`. See `OrderNote.texts.ts`. The currency belongs to the amount, not to the language. What a person types is read the same way in every language, and what could mean two things is refused.
 5. **Changing the language is not a move to another screen.** No reload, no request, typed text and the place in a list stay. What people wrote, such as notes and names, is never translated.
 6. The title of the browser tab is the name of the application from `index.html`, the same in every language.
-7. A new language: add its two-letter code to `src/domain/language.ts`. The type check then lists every file in `src/` that misses it. Two things in `e2e/` are up to you: its words for "saved" and "load again" in `test.ts`, because the checks of every screen look for them, and a walk through the main screens in this language in `language.spec.ts`.
+7. A new language: add its two-letter code to `src/domain/language.ts`. The type check then lists every file in `src/` that misses it. Add a walk through the main screens in this language to `e2e/language.spec.ts`.
 
 ## Write, then try to break it
 
@@ -75,15 +84,9 @@ When the screen works, you are half way. Now be the person who wants to prove th
 15. Hold back every answer of the server. Hover, then click: is the record there, after how many requests? Click without hovering: what does the screen show while it waits, and does the menu stay? Save, then go back: does the list show the change, the same filter and the same place?
 16. Read your code once more: which value is kept although it could be computed, which copy can go stale, which key misses something that changes the answer?
 
-## Rules the checks hold you to
+## What the checks will stop
 
-- Routes compose features. Requests go out only from `src/queries/`, through `api`. Each folder imports only from the ones after it, never back and never in a circle: `src/routes`, `src/features`, `src/components`, `src/queries`, `src/integrations`, `src/domain`. `src/domain` knows no React, network or browser.
-- Raw `useEffect`, `useLayoutEffect` and `useInsertionEffect` live only in `src/integrations/`, one hook for one outside source, with its cleanup. An event handler saves, an effect never does.
-- No comments in `src/`. Say it in names, types and tests.
-- Strict TypeScript: no `any`, no narrowing `as`, no `!`, no ignored promise. Parse outside values from `unknown`.
-- Native elements, a label for every field, the keyboard works. Loading, empty, failed and waiting each look different.
-- `memo`, `useMemo` and `useCallback` only for a measured cost.
-- In Next App Router start from server components and keep secrets on the server. Check access on the server for every scoped operation.
+Texts, colors, controls, addresses, requests, effects and libraries in the wrong place, comments, `any`, `as`, `!`, imports back or in a circle. Each folder imports only from the ones after it: `src/routes`, `src/features`, `src/components`, `src/queries`, `src/integrations`, `src/domain`. Loading, empty, failed and waiting each look different. An event handler saves, an effect never does. `memo`, `useMemo` and `useCallback` only for a measured cost. In Next, start from server components, keep secrets on the server and check access on the server for every scoped operation.
 
 ## Before you hand it over
 
@@ -94,25 +97,12 @@ When the screen works, you are half way. Now be the person who wants to prove th
 
 ## Acceptance
 
-Nobody accepts their own work. When everything above is done and committed, give the commit to another agent, of another model if there is one. It gets the description of the feature with the decisions of the owner, the approved mockup, the commit and this section. It does not get your report, your list of tests or your opinion.
-
-If you are the one who accepts:
-
-1. Work in a clean checkout of that commit. Write only in `tmp/`, the recordings go to `reports/` by themselves. You judge, the author corrects.
-2. Before you open the code or the tests, write down from the description what a person must be able to do and see. That list is what you check. Later the code may explain what you see, but it does not replace seeing it.
-3. Walk through it as that person, in `tmp/accept/*.spec.ts`, with `test` and `expect` from `../../e2e/test.ts` and the helpers from `../../e2e/network.ts`. One test is one story: the main way from the menu to the end, then the two or three failures that would cost the most here, then the neighbouring screens that the change could have broken. Every `test.step` is a caption on the recording, in the language of the owner and at most 50 characters long, so that it fits on an iPad: what I do and what should happen. The main way takes at most a minute. Invented data only.
-4. `npm run accept` builds the commit and walks through the built application on a desktop and on an iPad held both ways, with a recording in `reports/accept/`. `CI=1 npm run test:browser` runs all scenarios against the built application. When a real server already has the feature, walk with `API_URL=http://127.0.0.1:3000 npm run accept` too.
-5. Look at the recording or at pictures of each step. A green test does not see a text that is cut off, covered or misleading.
-6. When a step fails, find out whether the application or your walk is wrong before you report it.
-7. Report the commit, a table with what I did, what I saw and the result, then what I did not check. Write it in the language of the owner and end with one verdict: accepted or to correct. An unmet point of the description, lost or doubled data, or a screen that says something untrue is always to correct. Name the remarks that do not stop the work separately.
-
-The author turns every defect into a scenario in `e2e/`, sees it fail, and corrects the cause. Any later change of the code needs an acceptance of the new commit. The report and one short recording of the main way go into the pull request. GitHub takes a recording only by dragging the file into the description in a browser, so without one give the owner its path. The owner decides about the merge.
-
-An application that only installed the kit has no `npm run accept`. Build it, serve the build and keep the same order with its own browser tests.
+Nobody accepts their own work. When everything above is done and committed, give the commit to another agent, of another model if there is one, with the description of the feature, the decisions of the owner and `docs/odbior.md`, but not your report or your opinion. Every defect becomes a scenario in `e2e/` that fails first. Any later change of the code needs a new acceptance. The owner decides about the merge.
 
 ## Guides
 
 - `docs/architektura.md` — how the application should feel: loading ahead, memory, lists, code in pieces.
+- `docs/odbior.md` — how to accept a commit of somebody else.
 - `docs/kontrole.md` — automatic checks, enforcement levels, architecture and CI.
 - `docs/narzedzia.md` — React Doctor, React Scan, Testing Library, Playwright, axe and Vercel.
 - `docs/graphify.md` — optional local code graph and impact analysis.

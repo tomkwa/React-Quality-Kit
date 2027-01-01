@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import type { Page } from '@playwright/test'
-import { breakReads, clickTwice, comeBack, gate, loseAnswer, newOrder, onSave, pass, readOrder, refuse, someoneNotes } from './network.ts'
+import { clickTwice, comeBack, gate, loseAnswer, onSave, pass, refuse } from './network.ts'
+import { breakReads, newOrder, readOrder, someoneNotes } from './orders.ts'
 import { expect, test } from './test.ts'
 
 const note = (page: Page) => page.getByLabel('Notatka', { exact: true })

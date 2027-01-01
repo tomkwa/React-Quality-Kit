@@ -1,0 +1,1 @@
+export const discounts = [0, 10, 20, 30, 40, 50]

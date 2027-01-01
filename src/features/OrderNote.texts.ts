@@ -36,11 +36,9 @@ export const texts = inLanguages({
     notSaved: 'Nie zapisano.',
     refused: 'Serwer odmówił. Spróbuj ponownie.',
     reasons: {
-      401: 'Wygasło logowanie. Zaloguj się w drugiej karcie i spróbuj ponownie.',
       403: 'Nie masz prawa zmieniać tej notatki.',
       404: 'Nie ma już takiego zamówienia.',
       412: 'Zamówienie zmieniło się w międzyczasie. Sprawdź je i zapisz ponownie.',
-      429: 'Za dużo prób naraz. Odczekaj chwilę i spróbuj ponownie.',
     },
     unknown: 'Nie wiemy, czy notatka się zapisała.',
     waysOut: 'Kliknij „Sprawdź i dokończ”, nie zapisze się drugi raz. Żeby poprawić tekst, porzuć próbę.',
@@ -81,11 +79,9 @@ export const texts = inLanguages({
     notSaved: 'Not saved.',
     refused: 'The server refused. Try again.',
     reasons: {
-      401: 'Your sign-in has expired. Use another tab to sign in, then try again.',
       403: 'You are not allowed to change this note.',
       404: 'This order no longer exists.',
       412: 'The order has changed in the meantime. Check it and save again.',
-      429: 'Too many attempts at once. Wait a moment and try again.',
     },
     unknown: 'We do not know whether the note was saved.',
     waysOut: 'Click “Check and finish”. It will not be saved twice. To correct the text, give up this attempt.',

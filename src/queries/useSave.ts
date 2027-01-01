@@ -6,6 +6,7 @@ type Step = 'save' | 'repeat' | 'check'
 type Attempt<Content> = { id: string; content: Content; step: Step }
 type Last<Content, Saved> = MutationState<Saved, Error, Attempt<Content>>
 type Save<Content, Saved> = {
+  kind: string
   record: string
   action: string
   send: (content: Content, id: string) => Promise<Saved>
@@ -37,9 +38,9 @@ function outcomeOf<Content, Saved>({ status, error, variables, data }: Partial<L
   }
 }
 
-export function useSave<Content, Saved>({ record, action, send, findSaved, onSaved, onRefused }: Save<Content, Saved>) {
+export function useSave<Content, Saved>({ kind, record, action, send, findSaved, onSaved, onRefused }: Save<Content, Saved>) {
   const client = useQueryClient()
-  const mutationKey = ['save', record, action]
+  const mutationKey = ['save', kind, record, action]
   const last = useMutationState<Last<Content, Saved>>({ filters: { mutationKey, exact: true } }).at(-1)
   const savedId = last?.status === 'success' ? last.variables?.id : undefined
   const [savedBefore] = useState(savedId)

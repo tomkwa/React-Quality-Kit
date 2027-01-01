@@ -1,5 +1,6 @@
 import type { Page } from '@playwright/test'
-import { breakReads, comeBack, countReads, gate, holdReads, newOrder, refuse, someoneNotes } from './network.ts'
+import { comeBack, countReads, gate, holdReads, refuse } from './network.ts'
+import { breakReads, newOrder, someoneNotes } from './orders.ts'
 import { expect, test } from './test.ts'
 
 const lists = /\/api\/orders(\?|$)/
@@ -9,6 +10,7 @@ const row = (page: Page, orderId: string) => page.getByRole('link', { name: new 
 const rows = (page: Page) => page.getByRole('list', { name: 'Zamówienia' }).getByRole('link')
 const note = (page: Page) => page.getByLabel('Notatka', { exact: true })
 const back = (page: Page) => page.getByRole('link', { name: 'Wróć do listy' })
+const rowHeight = (page: Page) => page.getByRole('listitem').first().evaluate((row) => row.getBoundingClientRect().height)
 const place = (page: Page) => page.locator('[data-scroll-restoration-id]').evaluate((list) => list.scrollTop)
 const scrollTo = (page: Page, top: number) => page.locator('[data-scroll-restoration-id]').evaluate((list, y) => list.scrollTo(0, y), top)
 
@@ -63,17 +65,17 @@ test('LIST-04 tysiąc zamówień: następna strona przychodzi przed końcem, a n
   await open(page)
   await page.waitForTimeout(300)
   expect(reads).toHaveLength(1)
-  await scrollTo(page, 56 * 20)
+  await scrollTo(page, (await rowHeight(page)) * 20)
   await expect(row(page, 'ZAM-0975')).toBeVisible()
   await expect.poll(() => reads.length).toBe(2)
   for (let index = 0; index < 1000; index += 40) {
     await expect(async () => {
-      await scrollTo(page, 56 * index)
+      await scrollTo(page, (await rowHeight(page)) * index)
       await expect(row(page, `ZAM-${String(1000 - index).padStart(4, '0')}`)).toBeInViewport({ timeout: 100 })
     }).toPass()
     expect(await rows(page).count()).toBeLessThan(60)
   }
-  await scrollTo(page, 56 * 1000)
+  await scrollTo(page, (await rowHeight(page)) * 1000)
   await expect(row(page, 'ZAM-0001')).toBeInViewport()
   expect(new Set(reads).size).toBe(reads.length)
 })
@@ -82,13 +84,13 @@ test('LIST-05 nieudana dalsza strona nie zabiera listy i da się ją wczytać po
   let isBroken = true
   await page.route(/after=/, (route) => (isBroken ? refuse(503, 'DOWN')(route) : route.continue()))
   await open(page)
-  await scrollTo(page, 56 * 40)
+  await scrollTo(page, (await rowHeight(page)) * 40)
   await expect(page.getByRole('alert')).toContainText('Nie udało się wczytać dalszych zamówień.')
   await expect(row(page, 'ZAM-0955')).toBeVisible()
   isBroken = false
   await page.getByRole('button', { name: 'Wczytaj ponownie' }).click()
   await expect(page.getByRole('alert')).toHaveCount(0)
-  await scrollTo(page, 56 * 60)
+  await scrollTo(page, (await rowHeight(page)) * 60)
   await expect(row(page, 'ZAM-0938')).toBeVisible()
 })
 
@@ -118,7 +120,7 @@ test('LIST-07 bzdury w adresie dają zwykłą listę, a brak wyników mówi to w
 
 test('LIST-08 powrót: ten sam filtr, to samo miejsce i zaznaczony wiersz, zanim serwer odpowie', async ({ page }) => {
   await open(page, '/orders?q=zam')
-  await scrollTo(page, 56 * 30)
+  await scrollTo(page, (await rowHeight(page)) * 30)
   const from = await place(page)
   await row(page, 'ZAM-0968').click()
   await expect(note(page)).toBeVisible()
@@ -135,7 +137,7 @@ test('LIST-08 powrót: ten sam filtr, to samo miejsce i zaznaczony wiersz, zanim
 
 test('LIST-09 nowy filtr zaczyna od góry listy', async ({ page }) => {
   await open(page)
-  await scrollTo(page, 56 * 30)
+  await scrollTo(page, (await rowHeight(page)) * 30)
   await search(page).fill('zam-0')
   await expect(row(page, 'ZAM-0999')).toBeInViewport()
   await page.waitForTimeout(300)
@@ -205,7 +207,7 @@ test('LIST-14 menu z listy zostawia filtr, który widać w polu', async ({ page 
 
 test('LIST-15 powrót prowadzi na tę samą listę, także po „Wstecz” z innego ekranu', async ({ page }) => {
   await open(page, '/orders?q=zam')
-  await scrollTo(page, 56 * 30)
+  await scrollTo(page, (await rowHeight(page)) * 30)
   const from = await place(page)
   await row(page, 'ZAM-0968').click()
   await expect(note(page)).toBeVisible()
@@ -274,21 +276,21 @@ test('LIST-19 klawiatura działa na tym, co widać: Tab, strzałka po przewinię
   await page.keyboard.press('Escape')
   await expect(row(page, 'ZAM-0998')).toBeFocused()
   await expect(async () => {
-    await scrollTo(page, 56 * 34)
+    await scrollTo(page, (await rowHeight(page)) * 34)
     await expect(row(page, 'ZAM-0966')).toBeInViewport({ timeout: 200 })
   }).toPass()
   await expect(row(page, 'ZAM-0998')).toHaveCount(0)
-  await scrollTo(page, 56 * 10)
+  await scrollTo(page, (await rowHeight(page)) * 10)
   await expect(row(page, 'ZAM-0990')).toBeInViewport()
   await page.keyboard.press('ArrowDown')
   await expect(row(page, 'ZAM-0990')).toBeFocused()
-  expect(await place(page)).toBe(56 * 10)
-  await scrollTo(page, 56 * 30)
+  expect(await place(page)).toBe((await rowHeight(page)) * 10)
+  await scrollTo(page, (await rowHeight(page)) * 30)
   await expect(row(page, 'ZAM-0970')).toBeInViewport()
   await page.getByLabel('Faktura').focus()
   await page.keyboard.press('Tab')
   await expect(row(page, 'ZAM-0970')).toBeFocused()
-  expect(await place(page)).toBe(56 * 30)
+  expect(await place(page)).toBe((await rowHeight(page)) * 30)
   const isTaken = await page.getByLabel('Faktura').evaluate((select) => !select.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true, cancelable: true })))
   expect(isTaken).toBe(false)
 })
@@ -396,7 +398,7 @@ test('LIST-27 ramkę fokusu w menu widać przy klawiaturze, a nie po kliknięciu
 
 test('LIST-28 menu na przewiniętej liście wraca na górę i zostawia filtr', async ({ page }) => {
   await open(page, '/orders?q=zam')
-  await scrollTo(page, 56 * 30)
+  await scrollTo(page, (await rowHeight(page)) * 30)
   await expect(row(page, 'ZAM-0970')).toBeInViewport()
   await page.getByRole('link', { name: 'Zamówienia', exact: true }).click()
   await expect(row(page, 'ZAM-1000')).toBeInViewport()

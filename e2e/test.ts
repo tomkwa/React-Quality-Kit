@@ -6,8 +6,7 @@ export { expect }
 async function checkScreen(page: Page) {
   const seen = await page.evaluate(async () => {
     await document.fonts.ready
-    const isSaved = (place: Element) => /(^|[\n\t])(Zapisano|Zamówienie przyjęte|The note is saved|Saved,|Order placed)/.test((place as HTMLElement).innerText)
-    const isFailedRead = (alert: Element) => [...alert.querySelectorAll('button')].some((button) => /^(Wczytaj ponownie|Load again)$/.test(button.textContent))
+    const isSaved = (place: Element) => place.querySelector('[data-tone=saved]') !== null
     const dialog = document.querySelector('[role=dialog]')
     const controls = [...(dialog ?? document).querySelectorAll('button, input, select, textarea, a[href]')].filter((element) => element.checkVisibility())
     return {
@@ -19,7 +18,7 @@ async function checkScreen(page: Page) {
         return matchMedia('(pointer: coarse)').matches && Math.min(width, height) < 44 ? [`${element.tagName} ${element.textContent} ${width}×${height}`] : []
       }),
       // One row can be saved while another is refused. Within one row, or outside rows, it is a contradiction. A read that failed is not: what was saved stays saved.
-      contradictions: [...document.querySelectorAll('[role=alert]')].filter((alert) => !isFailedRead(alert) && isSaved(alert.closest('li, tr, article, [role=row], [role=listitem]') ?? document.body)).map((alert) => alert.textContent),
+      contradictions: [...document.querySelectorAll('[role=alert]')].filter((alert) => alert.getAttribute('data-tone') !== 'not-read' && isSaved(alert.closest('li, tr, article, [role=row], [role=listitem]') ?? document.body)).map((alert) => alert.textContent),
     }
   })
   const [width, height] = seen.size

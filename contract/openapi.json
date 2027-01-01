@@ -67,6 +67,18 @@
             ]
           }
         }
+      },
+      "Price": {
+        "type": "integer",
+        "minimum": 1,
+        "maximum": 2147483647,
+        "description": "What a person may order for, in the smallest coin."
+      },
+      "Discount": {
+        "type": "integer",
+        "minimum": 0,
+        "maximum": 50,
+        "description": "In percent."
       }
     },
     "parameters": {
@@ -200,14 +212,10 @@
                     }
                   },
                   "amountCents": {
-                    "type": "integer",
-                    "minimum": 1,
-                    "maximum": 2147483647
+                    "$ref": "#/components/schemas/Price"
                   },
                   "discountPct": {
-                    "type": "integer",
-                    "minimum": 0,
-                    "maximum": 50
+                    "$ref": "#/components/schemas/Discount"
                   }
                 }
               }
@@ -243,14 +251,10 @@
                 "additionalProperties": false,
                 "properties": {
                   "amountCents": {
-                    "type": "integer",
-                    "minimum": 1,
-                    "maximum": 2147483647
+                    "$ref": "#/components/schemas/Price"
                   },
                   "discountPct": {
-                    "type": "integer",
-                    "minimum": 0,
-                    "maximum": 50
+                    "$ref": "#/components/schemas/Discount"
                   }
                 }
               }
