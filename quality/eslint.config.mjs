@@ -21,6 +21,9 @@ const pages = [...(existsSync(routeTree) ? readFileSync(routeTree, 'utf8') : '')
   .filter((path) => path && !path.startsWith('/$'))
   .map((path) => new RegExp(`^${path.replace(/\/$/u, '').replace(/[.*+?^{}()|[\]\\]/gu, '\\$&').replace(/\$\w*/gu, '[^/]+')}$`, 'u'))
 const shared = ['components', 'hooks', 'integrations', 'queries', 'stores', 'domain'].map((layer) => `src/${layer}/**`)
+// An application asks for one look by naming its colors. One that only installed the kit keeps its own.
+const styles = 'src/index.css'
+const hasNamedColors = existsSync(styles) && readFileSync(styles, 'utf8').includes('--color-good')
 const languageTable = 'src/domain/language.ts'
 const files = ['src/**/*.{js,jsx,ts,tsx,mts,cts,mjs,cjs}']
 const effects = new Set(['useEffect', 'useLayoutEffect', 'useInsertionEffect'])
@@ -459,7 +462,7 @@ export default defineConfig([
       ]
     : []),
   ...(existsSync(routerRoot) ? [{ files: shared, ignores: ['src/**/*.texts.ts', 'src/**/*.test.*'], rules: { 'project/pages-stay-below': 'error' } }] : []),
-  ...(existsSync('src/components/ui') ? [{ files, ignores: ['src/components/ui/**'], rules: { 'project/look-in-the-kit': 'error' } }] : []),
+  ...(hasNamedColors ? [{ files, ignores: ['src/components/ui/**'], rules: { 'project/look-in-the-kit': 'error' } }] : []),
   ...(existsSync(languageTable)
     ? [
         {

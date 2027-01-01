@@ -439,7 +439,7 @@ const cases = [
 try {
   process.chdir(temp)
   write('tsconfig.json', JSON.stringify({ compilerOptions, include: ['src'] }))
-  write('src/components/ui/box.ts', 'export const box=1')
+  write('src/index.css', '--color-good: var(--good);')
   write('src/routes/__root.tsx', 'export const Route=1')
   write('src/routeTree.gen.ts', "declare const tree: {\n  '/': { fullPath: '/' }\n  '/orders/': { fullPath: '/orders' }\n  '/orders/$orderId': { fullPath: '/orders/$orderId' }\n  '/$name': { fullPath: '/$name' }\n}")
   write('src/domain/language.ts', "export const languages=['pl','en']")
@@ -578,6 +578,7 @@ try {
   write('src/stores/basket.ts', 'export const basket = 1')
   write('src/integrations/storage.ts', "import '../stores/basket'")
   const doors = { kit: '@base-ui/react/dialog', variants: 'class-variance-authority', virtual: '@tanstack/react-virtual', query: '@tanstack/react-query' }
+  write('src/index.css', '--color-good: var(--good);')
   for (const [name, library] of Object.entries(doors)) write(`src/features/${name}.ts`, `import '${library}'`)
   write('src/components/ui/dialog.ts', "import '@base-ui/react/dialog'")
   write('src/queries/boxes.ts', "import '@tanstack/react-query'; import './api.gen'")
@@ -589,6 +590,11 @@ try {
     verify(`past the door: ${name}`, network.includes(`${rule}: src/features/${name}.ts`), network)
     rmSync(`src/features/${name}.ts`)
   }
+  write('src/index.css', '')
+  write('src/features/kit.ts', "import '@base-ui/react/dialog'")
+  const [, free] = run('dependency-cruiser', 'depcruise', ['--config', 'quality/dependency-cruiser.cjs', 'src'])
+  verify('valid own look of an application that only installed the kit', !free.includes('kit-library-only-in-the-kit'), free)
+  rmSync('src/features/kit.ts')
   verify('valid library behind its door', !/only-in-[a-z-]+: src\/(?:components\/ui\/dialog|queries\/boxes)/.test(network), network)
   rmSync('src/components/ui/dialog.ts')
   rmSync('src/queries/boxes.ts')

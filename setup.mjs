@@ -54,6 +54,7 @@ const items = [
   'docs/graphify.md',
   'docs/narzedzia.md',
   'docs/kontrole.md',
+  'docs/odbior.md',
   'AGENTS.md',
   ...(ci ? ['.github/workflows/react-quality.yml'] : []),
 ]
