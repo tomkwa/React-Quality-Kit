@@ -77,10 +77,23 @@ function commandOf(pkg, bin, ...args) {
   return [resolve(home, JSON.parse(readFileSync(resolve(home, 'package.json'), 'utf8')).bin[bin]), ...args]
 }
 // A page that was just added or deleted is not yet in the generated list of routes, and every check would read the old one.
-const generator = 'node_modules/@tanstack/router-generator/package.json'
-if (['src/routes/__root.tsx', 'src/routeTree.gen.ts', generator].every((file) => existsSync(file))) {
-  const { Generator, getConfig } = await import(pathToFileURL(createRequire(resolve(generator)).resolve('@tanstack/router-generator')))
-  await new Generator({ config: getConfig({ target: 'react' }, process.cwd()), root: process.cwd() }).run()
+function findGenerator() {
+  const application = createRequire(resolve('package.json'))
+  for (const find of [() => application, () => createRequire(application.resolve('@tanstack/router-plugin/vite'))]) {
+    try {
+      return find().resolve('@tanstack/router-generator')
+    } catch {
+      continue
+    }
+  }
+  return undefined
+}
+if (existsSync('src/routes/__root.tsx') && existsSync('src/routeTree.gen.ts')) {
+  const generator = findGenerator()
+  if (generator) {
+    const { Generator, getConfig } = await import(pathToFileURL(generator))
+    await new Generator({ config: getConfig({ target: 'react' }, process.cwd()), root: process.cwd() }).run()
+  } else console.log('The list of pages in src/routeTree.gen.ts was not refreshed, because @tanstack/router-generator was not found. Build the application first when you have added or deleted a page.')
 }
 const failed = []
 for (const name of selection) {
@@ -93,7 +106,12 @@ for (const name of selection) {
   if (name === 'dead') {
     const [all, ...rest] = commandOf(...checks.shared)
     const left = spawnSync(process.execPath, [all, ...rest], { encoding: 'utf8' })
-    if (left.status !== 0) console.log(`Not an error. No page uses these shared parts now. Keep what a next page will need, delete what you have just added for nothing.\n${left.stdout}${left.stderr}`)
+    const isUnusedFound = left.status === 1
+    if (left.status !== 0 && !isUnusedFound) {
+      console.error(`${left.stdout}${left.stderr}`)
+      failed.push('shared')
+    }
+    if (isUnusedFound) console.log(`Not an error. No page uses these shared parts now. Keep what a next page will need, delete what you have just added for nothing.\n${left.stdout}${left.stderr}`)
   }
 }
 console.log(failed.length ? '\nFAILED ' + failed.join(', ') : '\nOK ' + selection.join(', '))

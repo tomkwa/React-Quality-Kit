@@ -18,7 +18,7 @@ const routeTree = 'src/routeTree.gen.ts'
 // A page such as /$name would match every text with a slash, so only its links are checked.
 const pages = [...(existsSync(routeTree) ? readFileSync(routeTree, 'utf8') : '').matchAll(/fullPath: '(\/[^']+)'/gu)]
   .flatMap(([, path]) => [path, path.replace(/\/\$.*$/u, '')])
-  .filter((path) => path && !path.startsWith('/$'))
+  .filter((path) => path && !/^\/\$[^/]*$/u.test(path))
   .map((path) => new RegExp(`^${path.replace(/\/$/u, '').replace(/[.*+?^{}()|[\]\\]/gu, '\\$&').replace(/\$\w*/gu, '[^/]+')}$`, 'u'))
 const shared = ['components', 'hooks', 'integrations', 'queries', 'stores', 'domain'].map((layer) => `src/${layer}/**`)
 const languageTable = 'src/domain/language.ts'
@@ -236,7 +236,7 @@ const local = {
         return undefined
       }
       const isButton = ({ attributes }) => attributes.some((a) => key(a.name) === 'type' && /^(?:button|submit|reset)$/u.test(a.value?.value))
-      const isInLanguages = (n) => ctx.sourceCode.getAncestors(n).some((at) => at.type === 'CallExpression' && at.callee.name === 'inLanguages')
+      const isInLanguages = (n) => projectPath(ctx).startsWith('src/routes/') && ctx.sourceCode.getAncestors(n).some((at) => at.type === 'CallExpression' && at.callee.name === 'inLanguages')
       const isForProgrammers = (n) => n.parent.type === 'NewExpression' && /Error$/u.test(n.parent.callee.name ?? '')
       const check = (n) => {
         const found = values(n)
