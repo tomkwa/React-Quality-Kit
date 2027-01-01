@@ -38,6 +38,8 @@ const comments = 'project/no-comments'
 const unsafeAssertion = '@typescript-eslint/no-unsafe-type-assertion'
 const oneClient = 'project/one-client'
 const adapters = 'no-restricted-globals'
+const texts = 'project/texts-in-languages'
+const syntax = 'no-restricted-syntax'
 const compilerOptions = {
   strict: true,
   jsx: 'react-jsx',
@@ -369,11 +371,29 @@ const cases = [
   ['valid type of the API client', null, "import type {api} from '@/queries/api'; export type Client=typeof api"],
   ['valid POST of something else', null, "declare const actions:{POST:()=>unknown;DELETE:()=>unknown}; const {DELETE}=actions; export const run=()=>[actions.POST(),DELETE()]"],
   ['valid local name', null, 'export const run=(fetch:()=>number)=>fetch()'],
+  ['text between tags', texts, 'export const Title=()=><h1>Orders</h1>'],
+  ['text in a label', texts, 'export const List=()=><ul aria-label="Orders"/>'],
+  ['text of a shared component', texts, "declare const Problem:(p:{text:string})=>null; export const Failed=()=><Problem text='failed'/>"],
+  ['text chosen in an expression', texts, "export const State=({isSaved}:{isSaved:boolean})=><p>{isSaved?'saved':'failed'}</p>"],
+  ['text chosen for a label', texts, "export const State=({isOn}:{isOn:boolean})=><hr title={isOn?'on now':'off now'}/>"],
+  ['text after a condition', texts, "export const State=({isSaved}:{isSaved:boolean})=><p>{isSaved&&'saved'}</p>"],
+  ['text glued to a number', texts, 'export const Count=({n}:{n:number})=><p>{`${n} orders`}</p>'],
+  ['sentence kept in an object', texts, "export const reasons={403:'You are not allowed to do this.'}"],
+  ['sentence in a rule', texts, "export const problem=()=>'Enter an amount.'", 'domain/problem.ts'],
+  ['word of another alphabet', texts, "export const all='Wszystkie zamówienia'"],
+  ['money without the language', syntax, "export const money=(n:number)=>new Intl.NumberFormat('pl').format(n)"],
+  ['date without the language', syntax, 'export const day=(date:Date)=>date.toLocaleDateString()'],
+  ['positional key next to the languages', syntax, 'export const Rows=({rows}:{rows:string[]})=>rows.map((row,index)=><p key={index}>{row}</p>)'],
+  ['valid texts in every language', null, "export const texts={pl:{title:'Zamówienia i faktury'},en:{title:'Orders and invoices'}}", 'features/valid.texts.ts'],
+  ['valid formats in the domain', null, "export const money=(n:number)=>new Intl.NumberFormat('pl').format(n)", 'domain/valid.ts'],
+  ['valid technical words', null, "export const Row=({isOn,name}:{isOn:boolean;name:string})=><p id='Row' role='status' className={isOn?'Big bold':'small'} data-state={isOn?'on':'off'}>{name} · {isOn&&name==='Enter'&&'→'}</p>"],
+  ['valid error for programmers', null, "export const fail=()=>{throw new Error('No handler for this route')}"],
   ['plain JS', null, 'export const sum = (a,b) => a+b', 'features/sum.js'],
 ]
 try {
   process.chdir(temp)
   write('tsconfig.json', JSON.stringify({ compilerOptions, include: ['src'] }))
+  write('src/domain/language.ts', "export const languages=['pl','en']")
   write('package.json', JSON.stringify({ name: 'fixture', private: true, dependencies: { next: '16.5.3' } }))
   write(
     'src/query-stub.d.ts',

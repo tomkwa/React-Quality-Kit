@@ -152,7 +152,7 @@ test('NOTE-09 nieznane zamówienie nie udaje pustego, a usunięte w trakcie nie 
 test('NOTE-10 za długiej notatki nie da się zapisać i widać, o ile ją skrócić', async ({ page }) => {
   await open(page)
   await note(page).fill('ą'.repeat(501))
-  await expect(note(page)).toHaveAccessibleDescription('Skróć notatkę o 1 zn.')
+  await expect(note(page)).toHaveAccessibleDescription('Skróć notatkę o 1 znak.')
   await expect(save(page)).toBeDisabled()
   await note(page).fill('ą'.repeat(500))
   await expect(save(page)).toBeEnabled()

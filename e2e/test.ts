@@ -6,8 +6,8 @@ export { expect }
 async function checkScreen(page: Page) {
   const seen = await page.evaluate(async () => {
     await document.fonts.ready
-    const isSaved = (place: Element) => /(^|[\n\t])(Zapisano|Zamówienie przyjęte)/.test((place as HTMLElement).innerText)
-    const isFailedRead = (alert: Element) => [...alert.querySelectorAll('button')].some((button) => button.textContent === 'Wczytaj ponownie')
+    const isSaved = (place: Element) => /(^|[\n\t])(Zapisano|Zamówienie przyjęte|The note is saved|Saved,|Order placed)/.test((place as HTMLElement).innerText)
+    const isFailedRead = (alert: Element) => [...alert.querySelectorAll('button')].some((button) => /^(Wczytaj ponownie|Load again)$/.test(button.textContent))
     const dialog = document.querySelector('[role=dialog]')
     const controls = [...(dialog ?? document).querySelectorAll('button, input, select, textarea, a[href]')].filter((element) => element.checkVisibility())
     return {

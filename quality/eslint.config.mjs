@@ -12,6 +12,7 @@ import { relative } from 'node:path'
 const manifest = JSON.parse(readFileSync('package.json', 'utf8'))
 const isNext = Boolean(manifest.dependencies?.next || manifest.devDependencies?.next)
 const apiClient = 'src/queries/api.ts'
+const languageTable = 'src/domain/language.ts'
 const files = ['src/**/*.{js,jsx,ts,tsx,mts,cts,mjs,cjs}']
 const effects = new Set(['useEffect', 'useLayoutEffect', 'useInsertionEffect'])
 const hook = /^use[A-Z]/u
@@ -204,6 +205,44 @@ const local = {
         },
       }
     }),
+    'texts-in-languages': rule((ctx) => {
+      const message = 'A text for people lives in a *.texts.ts file, in every language at once. Show it with useTexts(texts).'
+      const technical = /^(?:className|class|style|id|key|type|role|name|href|src|to|from|rel|target|lang|autoComplete|inputMode|htmlFor|data-.+)$/u
+      const spoken = /^(?:aria-(?:label|description|placeholder|roledescription|valuetext)|title|alt|placeholder|label|text)$/u
+      const hasWord = (value) => typeof value === 'string' && /\p{L}{2}/u.test(value)
+      const isSentence = (value) => typeof value === 'string' && (/[^\p{ASCII}]/u.test(value) && /\p{L}/u.test(value) || /^\p{Lu}[\p{L}’']*[ ,]+\p{L}.*$/su.test(value))
+      const values = (n) => (n.type === 'TemplateLiteral' ? n.quasis.map((q) => q.value.cooked) : [n.value])
+      const shownIn = (n) => {
+        let child = n
+        for (let at = n.parent; at; child = at, at = at.parent) {
+          if (at.type === 'JSXAttribute') return at
+          if (at.type === 'JSXExpressionContainer') return at.parent.type === 'JSXAttribute' ? at.parent : at
+          const isPassed =
+            (at.type === 'ConditionalExpression' && at.test !== child) ||
+            (at.type === 'LogicalExpression' && !(at.operator === '&&' && at.left === child)) ||
+            (at.type === 'BinaryExpression' && at.operator === '+') ||
+            at.type === 'TemplateLiteral'
+          if (!isPassed) return undefined
+        }
+        return undefined
+      }
+      const isForProgrammers = (n) => n.parent.type === 'NewExpression' && /Error$/u.test(n.parent.callee.name ?? '')
+      const check = (n) => {
+        const found = values(n)
+        const place = shownIn(n)
+        const attribute = place?.type === 'JSXAttribute' ? key(place.name) : undefined
+        if (attribute && technical.test(attribute)) return
+        const isShown = place && (!attribute || spoken.test(attribute)) && found.some(hasWord)
+        if (isShown || (found.some(isSentence) && !isForProgrammers(n))) report(ctx, n, message)
+      }
+      return {
+        JSXText(n) {
+          if (hasWord(n.value)) report(ctx, n, message)
+        },
+        Literal: check,
+        TemplateLiteral: check,
+      }
+    }),
     review: rule((ctx) => {
       const { resolve } = reactNames(ctx)
       const counts = new Map()
@@ -257,6 +296,14 @@ const forbid = (...names) => ({
     },
   ],
 })
+const positionalKey = {
+  selector: 'JSXAttribute[name.name="key"] > JSXExpressionContainer > Identifier[name=/^(index|idx)$/]',
+  message: 'Prefer a stable record ID to a positional key.',
+}
+const formats = {
+  selector: "MemberExpression[object.name='Intl'], MemberExpression[property.name=/^toLocale(?:Date|Time)?String$/]",
+  message: 'Money, numbers and dates are written differently in each language. Format them in src/domain/ for the language from useLanguage().',
+}
 const reactPreset = react.configs['recommended-typescript']
 export default defineConfig([
   globalIgnores([
@@ -305,14 +352,7 @@ export default defineConfig([
       'no-param-reassign': ['error', { props: true }],
       'no-return-assign': ['error', 'always'],
       'no-eval': 'error',
-      'no-restricted-syntax': [
-        'error',
-        {
-          selector:
-            'JSXAttribute[name.name="key"] > JSXExpressionContainer > Identifier[name=/^(index|idx)$/]',
-          message: 'Prefer a stable record ID to a positional key.',
-        },
-      ],
+      'no-restricted-syntax': ['error', positionalKey],
       complexity: ['warn', 10],
       'max-depth': ['warn', 3],
       'max-lines': ['warn', { max: 400, skipBlankLines: true, skipComments: true }],
@@ -347,6 +387,16 @@ export default defineConfig([
         { files, rules: forbid('fetch', 'XMLHttpRequest', 'localStorage', 'sessionStorage', 'indexedDB') },
         { files: ['src/integrations/**'], rules: forbid('fetch', 'XMLHttpRequest') },
         { files: ['src/integrations/fetchInTime.ts'], rules: forbid('XMLHttpRequest') },
+      ]
+    : []),
+  ...(existsSync(languageTable)
+    ? [
+        {
+          files,
+          ignores: ['src/**/*.texts.ts', 'src/**/*.test.{ts,tsx}', languageTable],
+          rules: { 'project/texts-in-languages': 'error' },
+        },
+        { files, ignores: ['src/domain/**'], rules: { 'no-restricted-syntax': ['error', positionalKey, formats] } },
       ]
     : []),
   ...(isNext

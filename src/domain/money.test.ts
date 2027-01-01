@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { parseCents, problemOfPrice, textOfCents } from './money.ts'
+import { languages } from './language.ts'
+import { moneyIn, parseCents, problemOfPrice } from './money.ts'
 
 test('reads what people type as a price', () => {
   assert.equal(parseCents('45,5'), 4550)
@@ -9,8 +10,11 @@ test('reads what people type as a price', () => {
 })
 
 test('a price written back reads as the same price', () => {
-  assert.equal(textOfCents(10_050), '100,50')
-  for (const cents of [1, 4_550, 2_147_483_647]) assert.equal(parseCents(textOfCents(cents)), cents)
+  assert.equal(moneyIn('pl').typedMoney(10_050), '100,50')
+  assert.equal(moneyIn('en').typedMoney(10_050), '100.50')
+  for (const language of languages) {
+    for (const cents of [1, 4_550, 2_147_483_647]) assert.equal(parseCents(moneyIn(language).typedMoney(cents)), cents)
+  }
 })
 
 test('refuses what is not a payable price', () => {
@@ -20,7 +24,12 @@ test('refuses what is not a payable price', () => {
 test('a wrong amount and an amount over the limit have different reasons', () => {
   assert.equal(problemOfPrice(''), null)
   assert.equal(problemOfPrice('45,5'), null)
-  assert.equal(problemOfPrice('dużo'), 'Podaj kwotę, na przykład 45,50.')
-  assert.equal(problemOfPrice('0'), 'Podaj kwotę, na przykład 45,50.')
-  assert.match(problemOfPrice('30000000') ?? '', /^Najwyżej 21\s474\s836,47\szł\.$/)
+  assert.equal(problemOfPrice('dużo'), 'notAnAmount')
+  assert.equal(problemOfPrice('0'), 'notAnAmount')
+  assert.equal(problemOfPrice('30000000'), 'tooMuch')
+})
+
+test('the same amount is written as each language writes it, always in the same currency', () => {
+  assert.match(moneyIn('pl').money(1_234_550), /^12\s345,50\szł$/)
+  assert.match(moneyIn('en').money(1_234_550), /^PLN\s12,345\.50$/)
 })
