@@ -248,22 +248,18 @@ const local = {
       }
     }),
     'pages-stay-below': rule((ctx) => {
-      const isAddress = (n) => typeof text(n) === 'string' && /^\/(?!\/)/u.test(text(n))
-      const check = (n) => {
-        const value = n?.type === 'JSXExpressionContainer' ? n.expression : n
-        if (isAddress(value))
-          report(ctx, value, 'A shared part knows no page, so that a page can be deleted without touching it. Take the address as a prop, or let the page register itself in staticData of its route.')
+      const isAddress = (value) => typeof value === 'string' && /^\/\p{L}/u.test(value) && !/^\/api(?:\/|$)|\.\w+$/u.test(value)
+      const isForServer = (n) =>
+        /^TS(?:LiteralType|PropertySignature)$/u.test(n.parent.type) ||
+        /^(?:Import|Export)/u.test(n.parent.type) ||
+        ctx.sourceCode.getAncestors(n).some((at) => at.type === 'CallExpression' && at.callee.object?.name === 'api')
+      const check = (n, value) => {
+        if (isAddress(value) && !isForServer(n))
+          report(ctx, n, 'A shared part knows no page, so that a page can be deleted without touching it. Take the address as a prop, or let the page register itself in staticData of its route.')
       }
       return {
-        JSXAttribute(n) {
-          if (/^(?:to|from|href)$/u.test(key(n.name))) check(n.value)
-        },
-        Property(n) {
-          if (/^(?:to|from|href)$/u.test(key(n.key))) check(n.value)
-        },
-        CallExpression(n) {
-          if (n.callee.name === 'getRouteApi') check(n.arguments[0])
-        },
+        Literal: (n) => check(n, n.value),
+        TemplateLiteral: (n) => check(n, n.quasis[0].value.cooked),
       }
     }),
     review: rule((ctx) => {
@@ -412,7 +408,7 @@ export default defineConfig([
         { files: ['src/integrations/fetchInTime.ts'], rules: forbid('XMLHttpRequest') },
       ]
     : []),
-  ...(existsSync(routerRoot) ? [{ files: shared, rules: { 'project/pages-stay-below': 'error' } }] : []),
+  ...(existsSync(routerRoot) ? [{ files: shared, ignores: ['src/**/*.texts.ts', 'src/**/*.test.*'], rules: { 'project/pages-stay-below': 'error' } }] : []),
   ...(existsSync(languageTable)
     ? [
         {

@@ -100,7 +100,7 @@ node quality/node_modules/dependency-cruiser/bin/dependency-cruise.mjs --config 
 dot -Tsvg imports.dot -o imports.svg
 ```
 
-**Strony na dole.** Gdy w aplikacji jest `src/routes/__root.tsx`, `project/pages-stay-below` zatrzymuje adres strony wpisany w części wspólnej (`to`, `from`, `href`, `getRouteApi`), a `pages-know-no-pages` import jednej strony z drugiej. Strona wpisuje się do menu sama, w `staticData` swojej trasy. Reguła nie widzi adresu złożonego z kawałków ani trzymanego w zmiennej.
+**Strony na dole.** Gdy w aplikacji jest `src/routes/__root.tsx`, `project/pages-stay-below` zatrzymuje w części wspólnej każdy tekst, który wygląda jak adres strony, także w zmiennej, sklejony albo w porównaniu. Dozwolone są adresy API w wywołaniach `api`, ścieżki plików i samo `/`. `pages-know-no-pages` zatrzymuje import jednej strony z drugiej. Strona wpisuje się do menu sama, w `staticData` swojej trasy. Reguła nie zobaczy adresu bez ukośnika na początku ani złożonego dopiero w trakcie działania.
 
 ## 3. Knip i wdrożenie w istniejącej aplikacji
 
