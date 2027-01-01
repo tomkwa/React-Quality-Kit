@@ -1,6 +1,9 @@
 import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
 import { test } from 'node:test'
+import { maximum, parseCents } from '../../src/domain/money.ts'
+import { limit, problemOfNote } from '../../src/domain/orders/note.ts'
+import { longestSearch } from '../../src/domain/orders/orderFilter.ts'
 import { respond } from '../plugin.ts'
 
 const order = { orderId: 'a', amountCents: 101, discountPct: 50 }
@@ -57,4 +60,16 @@ test('an old version and a missing document change nothing', () => {
   assert.deepEqual(note('old', 'two', '1.0'), [412, { error: 'CHANGED' }])
   assert.deepEqual(send('GET', '/orders/a', undefined, 'old'), [200, { ...saved, note: 'one', version: '2.0' }])
   assert.deepEqual(note('nobody', 'x', '0.0'), [404, { error: 'NOT_FOUND' }])
+})
+
+test('the screen and the server agree on every limit', () => {
+  for (const [index, text] of ['ą'.repeat(limit), 'ą'.repeat(limit + 1), '😀'.repeat(limit), '😀'.repeat(limit + 1)].entries()) {
+    const session = `limit ${index}`
+    send('POST', '/orders', order, session)
+    assert.equal(note(session, text, '1.0')[0] === 200, problemOfNote(text) === null, `a note of ${Array.from(text).length} characters`)
+  }
+  for (const cents of [0, 1, maximum, maximum + 1]) {
+    assert.equal(send('POST', '/orders/quote', { amountCents: cents })[0] === 200, parseCents((cents / 100).toFixed(2)) !== null, `a price of ${cents}`)
+  }
+  for (const length of [longestSearch, longestSearch + 1]) assert.equal(send('GET', `/orders?q=${'x'.repeat(length)}`)[0] === 200, length <= longestSearch, `a search of ${length} characters`)
 })
