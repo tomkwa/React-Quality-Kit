@@ -1,5 +1,5 @@
 import { useId, useState } from 'react'
-import { Link, useNavigate } from '@tanstack/react-router'
+import { Link, useNavigate, useRouter } from '@tanstack/react-router'
 import { LoadProblem } from '@/components/LoadProblem'
 import { Notice } from '@/components/Notice'
 import { RowList } from '@/components/RowList'
@@ -16,12 +16,14 @@ import { texts } from './Orders.texts'
 
 type Query = ReturnType<typeof useOrders>
 
-const pathOf = ({ orderId }: OrderRow) => `/orders/${encodeURIComponent(orderId)}`
+const linkTo = ({ orderId }: OrderRow) => ({ to: '/orders/$orderId', params: { orderId } }) as const
 
 export function Orders({ filter }: { filter: OrderFilter }) {
   const t = useTexts(texts)
   const orders = useOrders(filter)
   const cameFrom = useCameFrom()
+  const router = useRouter()
+  const pathOf = (row: OrderRow) => router.buildLocation(linkTo(row)).pathname
   return (
     <main className="mx-auto flex h-[calc(100dvh-var(--header))] max-w-5xl flex-col gap-4 px-6 pt-6">
       <div className="flex min-h-7 items-center justify-between gap-4">
@@ -33,7 +35,7 @@ export function Orders({ filter }: { filter: OrderFilter }) {
       {orders.data && (
         <RowList key={JSON.stringify(filter)} label={t.title} rows={orders.data} pathOf={pathOf} cameFrom={cameFrom} query={orders}>
           {(row, link) => (
-            <Link {...link} to="/orders/$orderId" params={{ orderId: row.orderId }} state={{ listBefore: '/orders' }} className={rowLook}>
+            <Link {...link} {...linkTo(row)} state={{ listBefore: '/orders' }} className={rowLook}>
               <Cells row={row} />
             </Link>
           )}
