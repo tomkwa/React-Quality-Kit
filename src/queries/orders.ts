@@ -112,6 +112,7 @@ type OrderSave<Content> = {
 function useOrderSave<Content>(orderId: string, { action, send, isIn }: OrderSave<Content>) {
   const client = useQueryClient()
   return useSave({
+    kind: 'order',
     record: orderId,
     action,
     send,
