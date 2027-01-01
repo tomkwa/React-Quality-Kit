@@ -21,7 +21,7 @@ Instalacja w podkatalogu zachowuje przypięte wersje i oddziela ESLint 10 od wer
 | `types` | `tsc --project quality/tsconfig.json` bez emisji kodu | Przy błędzie typu lub konfiguracji |
 | `a11y` | Oxlint z wybranymi regułami jsx-a11y | Przy błędzie dostępności w JSX |
 | `arch` | Dependency Cruiser rozwiązuje importy, w tym aliasy TS | Przy cyklu lub naruszeniu kierunku zależności |
-| `dead` | Knip szuka plików, eksportów i typów bez konsumentów | Przy zgłoszeniu w tych trzech kategoriach |
+| `dead` | Knip szuka plików, eksportów i typów bez konsumentów | Przy zgłoszeniu na stronach, czyli w `src/features/` i `src/routes/`. Nieużywane części wspólne tylko wypisuje, żeby dało się usunąć stronę bez ruszania komponentów |
 | `deps` | Knip sprawdza pakiety i ich użycie | Przy zgłoszeniu, również dla brakujących deklaracji zależności |
 | `contract` | `quality/contract.mjs` czyta `contract/openapi.json` | Gdy zapis nie wymaga `Idempotency-Key`, zmiana dokumentu nie wymaga `If-Match` albo wyjątek `x-writes-nothing` nie ma powodu |
 
@@ -99,6 +99,8 @@ Aby dostać graf importów do przeglądu, uruchom poniższe polecenie. Do render
 node quality/node_modules/dependency-cruiser/bin/dependency-cruise.mjs --config quality/dependency-cruiser.cjs --output-type dot src > imports.dot
 dot -Tsvg imports.dot -o imports.svg
 ```
+
+**Strony na dole.** Gdy w aplikacji jest `src/routes/__root.tsx`, `project/pages-stay-below` zatrzymuje adres strony wpisany w części wspólnej (`to`, `from`, `href`, `getRouteApi`), a `pages-know-no-pages` import jednej strony z drugiej. Strona wpisuje się do menu sama, w `staticData` swojej trasy. Reguła nie widzi adresu złożonego z kawałków ani trzymanego w zmiennej.
 
 ## 3. Knip i wdrożenie w istniejącej aplikacji
 

@@ -40,6 +40,7 @@ const oneClient = 'project/one-client'
 const adapters = 'no-restricted-globals'
 const texts = 'project/texts-in-languages'
 const syntax = 'no-restricted-syntax'
+const below = 'project/pages-stay-below'
 const compilerOptions = {
   strict: true,
   jsx: 'react-jsx',
@@ -392,11 +393,21 @@ const cases = [
   ['valid formats in the domain', null, "export const money=(n:number)=>new Intl.NumberFormat('pl').format(n)", 'domain/valid.ts'],
   ['valid technical words', null, "export const Row=({isOn,name}:{isOn:boolean;name:string})=><p id='Row' role='status' className={isOn?'Big bold':'small'} data-state={isOn?'on':'off'}>{name} · {isOn&&name==='Enter'&&'→'}</p>"],
   ['valid error for programmers', null, "export const fail=()=>{throw new Error('No handler for this route')}"],
+  ['address of a page in a component', below, "declare const Link:(p:{to:string})=>null; export const Home=()=><Link to='/orders'/>", 'components/home.tsx'],
+  ['address in an expression', below, "declare const Link:(p:{to:string})=>null; export const Home=()=><Link to={'/orders'}/>", 'components/expression.tsx'],
+  ['filter of a page read by a component', below, "declare const useSearch:(o:{from:string})=>unknown; export const useFilter=()=>useSearch({from:'/orders/'})", 'integrations/useFilter.ts'],
+  ['page opened by a query', below, "declare const navigate:(o:{to:string})=>unknown; export const go=()=>navigate({to:'/orders'})", 'queries/go.ts'],
+  ['route taken by its name', below, "declare const getRouteApi:(id:string)=>unknown; export const route=getRouteApi('/orders/')", 'components/route.ts'],
+  ['valid address in a page', null, "declare const Link:(p:{to:string})=>null; export const Home=()=><Link to='/orders'/>"],
+  ['valid address from outside', null, "declare const Link:(p:{to:string})=>null; export const Go=({to}:{to:string})=><Link to={to}/>", 'components/go.tsx'],
+  ['valid API address', null, "declare const api:{GET(path:string):unknown}; export const load=()=>api.GET('/orders/list')", 'queries/list.ts'],
+  ['valid name of a page in its route', null, "declare const inLanguages:(t:object)=>object; export const name=inLanguages({pl:'Nowe zamówienie',en:'New order'})", 'routes/valid.ts'],
   ['plain JS', null, 'export const sum = (a,b) => a+b', 'features/sum.js'],
 ]
 try {
   process.chdir(temp)
   write('tsconfig.json', JSON.stringify({ compilerOptions, include: ['src'] }))
+  write('src/routes/__root.tsx', 'export const Route=1')
   write('src/domain/language.ts', "export const languages=['pl','en']")
   write('package.json', JSON.stringify({ name: 'fixture', private: true, dependencies: { next: '16.5.3' } }))
   write(
@@ -426,9 +437,9 @@ try {
   write('src/main.ts', "import './domain/x'; export const a=1")
   write('src/domain/x.ts', "import '@/components/y'; export const x=1")
   write('src/components/y.ts', "import '../domain/x'; export const y=1")
-  write('src/components/orphan.tsx', 'export const orphan = <div onClick={()=>{}}>OK</div>')
+  write('src/features/orphan.tsx', 'export const orphan = <div onClick={()=>{}}>OK</div>')
   mkdirSync('quality')
-  const configs = ['dependency-cruiser.cjs', 'oxlint.json', 'knip.json']
+  const configs = ['dependency-cruiser.cjs', 'oxlint.json', 'knip.json', 'knip.shared.json']
   const projects = ['tsconfig.json', 'tsconfig.vite.json', 'tsconfig.strict.json']
   for (const f of [...configs, ...projects]) copyFileSync(join(home, f), join('quality', f))
   const [arch, out] = run('dependency-cruiser', 'depcruise', [

@@ -35,6 +35,16 @@ const checks = {
     '--include',
     'files,exports,types',
   ],
+  shared: [
+    'knip',
+    'knip',
+    '--config',
+    'quality/knip.shared.json',
+    '--no-progress',
+    '--no-config-hints',
+    '--include',
+    'files,exports,types',
+  ],
   deps: [
     'knip',
     'knip',
@@ -73,6 +83,11 @@ for (const name of selection) {
   const result = spawnSync(process.execPath, [script, ...args], { stdio: 'inherit' })
   if (result.error) console.error(result.error)
   if (result.status !== 0) failed.push(name)
+  if (name === 'dead' && result.status === 0) {
+    const [all, ...rest] = commandOf(...checks.shared)
+    const left = spawnSync(process.execPath, [all, ...rest], { encoding: 'utf8' })
+    if (left.status !== 0) console.log(`Not an error. No page uses these shared parts now. Keep what a next page will need, delete what you have just added for nothing.\n${left.stdout}${left.stderr}`)
+  }
 }
 console.log(failed.length ? '\nFAILED ' + failed.join(', ') : '\nOK ' + selection.join(', '))
 if (failed.length) process.exitCode = 1

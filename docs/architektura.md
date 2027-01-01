@@ -2,6 +2,10 @@
 
 Ma działać jak program na komputerze: klik od razu coś pokazuje, powrót jest natychmiastowy, a czekanie na serwer dzieje się w tle. Wszystko opiera się na TanStack: Router prowadzi po ekranach, Query trzyma dane, Virtual rysuje długie listy. Krótkie zasady dla agentów są w [AGENTS.md](../AGENTS.md), a działający przykład to lista zamówień i jej szczegóły. Ścieżki w tym opisie prowadzą do plików szablonu. W aplikacji, która dodała tylko reguły, są wzorem, a nie gotowymi plikami.
 
+## Strony i części wspólne
+
+Strona składa się z części wspólnych, a część wspólna nie zna żadnej strony. Usuwasz stronę, czyli jej trasę, ekran i teksty, a menu, komponenty i zapytania zostają bez zmian. Menu samo zbiera strony z ich tras. Gdy inna strona linkowała do usuniętej, kontrola typów wskaże to miejsce. Kroki są w `AGENTS.md`, rozdział „Pages and shared parts”.
+
 ## 1. Droga jednego kliknięcia
 
 | Chwila | Co się dzieje | Gdzie |

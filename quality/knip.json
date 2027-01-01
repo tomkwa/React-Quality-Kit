@@ -2,6 +2,7 @@
   "entry": [
     "src/{index,main}.{js,jsx,ts,tsx}",
     "src/routes/**/*.{ts,tsx}",
+    "src/{components,hooks,integrations,queries,stores,domain}/**/*.{js,jsx,ts,tsx}",
     "src/**/*.{spec,test}.{js,jsx,ts,tsx}",
     "{mock,e2e}/**/*.{spec,test}.ts"
   ],

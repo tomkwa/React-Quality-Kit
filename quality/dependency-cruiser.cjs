@@ -15,6 +15,9 @@ module.exports = {
       { path: '^src/(components|hooks|queries|stores|integrations|domain)/' },
       { path: '^src/(features|app|pages|routes)/' },
     ),
+    ...(existsSync('src/routes/__root.tsx')
+      ? [rule('pages-know-no-pages', { path: '^src/features/([^/.]+)' }, { path: '^src/features/', pathNot: '^src/features/$1[./]' })]
+      : []),
     rule('no-route-imports-from-features', { path: '^src/features/' }, { path: '^src/(app|pages|routes)/' }),
     rule(
       'adapters-do-not-import-ui',
