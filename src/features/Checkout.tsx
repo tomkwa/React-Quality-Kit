@@ -9,8 +9,8 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Select } from '@/components/ui/select'
+import { useReason } from '@/components/useReason'
 import { maximum, moneyIn, parseCents, problemOfPrice } from '@/domain/money'
-import { reasonOf } from '@/domain/refusal'
 import { useLanguage, useTexts } from '@/integrations/language'
 import { useNewOrder, useOrder, useQuote, type Order } from '@/queries/orders'
 import { texts } from './Checkout.texts'
@@ -205,13 +205,15 @@ function Due({ quote }: { quote: ReturnType<typeof useQuote> }) {
 
 function OrderState({ save, isWaiting }: { save: Save; isWaiting: boolean }) {
   const t = useTexts(texts)
+  const reasonOf = useReason(t.reasons)
   if (save.isSaving) return <Notice tone="wait">{save.isChecking ? t.checking : t.sending}</Notice>
   if (save.isUnknown) return <Unknown refusal={save.refusal} />
-  if (save.refusal) return <Notice tone="error">{`${t.notOrdered} ${reasonOf(t.reasons, save.refusal) ?? t.refused}`}</Notice>
+  if (save.refusal) return <Notice tone="error">{`${t.notOrdered} ${reasonOf(save.refusal) ?? t.refused}`}</Notice>
   return isWaiting && <Notice tone="wait">{t.waitingForPrice}</Notice>
 }
 
 function Unknown({ refusal }: { refusal: Save['refusal'] }) {
   const t = useTexts(texts)
-  return <Notice tone="warn">{[t.unknown, refusal && reasonOf(t.reasons, refusal), t.waysOut].filter(Boolean).join(' ')}</Notice>
+  const reasonOf = useReason(t.reasons)
+  return <Notice tone="warn">{[t.unknown, refusal && reasonOf(refusal), t.waysOut].filter(Boolean).join(' ')}</Notice>
 }
