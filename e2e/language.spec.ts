@@ -1,5 +1,6 @@
 import type { Page } from '@playwright/test'
-import { countReads, loseAnswer, newOrder, onSave, pass, readOrder, refuse, someoneNotes } from './network.ts'
+import { countReads, loseAnswer, onSave, pass, refuse } from './network.ts'
+import { newOrder, readOrder, someoneNotes } from './orders.ts'
 import { expect, test } from './test.ts'
 
 const language = (page: Page) => page.getByRole('combobox', { name: /^(Język|Language)$/ })

@@ -1,5 +1,6 @@
 import type { Page } from '@playwright/test'
-import { breakReads, clickTwice, comeBack, gate, loseAnswer, newOrder, onSave, pass, readOrder, refuse } from './network.ts'
+import { clickTwice, comeBack, gate, loseAnswer, onSave, pass, refuse } from './network.ts'
+import { breakReads, newOrder, readOrder } from './orders.ts'
 import { expect, test } from './test.ts'
 
 const order = (page: Page) => page.getByRole('button', { name: 'Zamów' })

@@ -1,5 +1,6 @@
 import type { Page } from '@playwright/test'
-import { breakReads, comeBack, countReads, gate, holdReads, newOrder, refuse, someoneNotes } from './network.ts'
+import { comeBack, countReads, gate, holdReads, refuse } from './network.ts'
+import { breakReads, newOrder, someoneNotes } from './orders.ts'
 import { expect, test } from './test.ts'
 
 const lists = /\/api\/orders(\?|$)/

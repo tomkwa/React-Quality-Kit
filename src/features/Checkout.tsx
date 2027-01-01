@@ -1,6 +1,6 @@
 import { useId, useState, type FormEvent } from 'react'
 import { Link, useNavigate } from '@tanstack/react-router'
-import { InvoiceText } from '@/components/InvoiceText'
+import { InvoiceText } from '@/components/orders/InvoiceText'
 import { LeaveGuard } from '@/components/LeaveGuard'
 import { LoadProblem } from '@/components/LoadProblem'
 import { Notice } from '@/components/Notice'

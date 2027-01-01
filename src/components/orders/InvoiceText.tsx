@@ -1,4 +1,4 @@
-import type { Invoice } from '@/domain/invoice'
+import type { Invoice } from '@/domain/orders/invoice'
 import { moneyIn } from '@/domain/money'
 import { useLanguage, useTexts } from '@/integrations/language'
 import { texts } from './InvoiceText.texts'

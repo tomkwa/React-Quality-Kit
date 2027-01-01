@@ -3,7 +3,7 @@ import { Ajv2020 } from 'ajv/dist/2020.js'
 
 type Answer = [number, object]
 type Session<State> = { state: State; accepted: Map<string, number>; saves: Map<string, { content: string; document: string }> }
-export type Request<State> = { params: Record<string, string>; query: URLSearchParams; body: any; state: State; versionOf: (document: string) => string }
+export type Request<State> = { params: Record<string, string>; query: URLSearchParams; body: any; state: State; all?: any; versionOf: (document: string) => string }
 
 const pointer = (keys: string[]) => keys.map((key) => '/' + encodeURIComponent(key.replaceAll('~', '~0').replaceAll('/', '~1'))).join('')
 const json = ['content', 'application/json', 'schema']
