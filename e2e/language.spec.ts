@@ -99,6 +99,10 @@ test('LANG-06 wybór pamięta się po odświeżeniu i od razu przechodzi do drug
   await expect(language(page)).toHaveValue('en')
   await speak(page, 'Polski')
   await expect(other.getByRole('heading', { name: 'Zamówienia' })).toBeVisible()
+  await speak(page, 'English')
+  await expect(other.getByRole('heading', { name: 'Orders' })).toBeVisible()
+  await other.evaluate(() => localStorage.clear())
+  await expect(page.getByRole('heading', { name: 'Zamówienia' })).toBeVisible()
 })
 
 test('LANG-07 bez pamięci przeglądarki język i tak się zmienia', async ({ page }) => {

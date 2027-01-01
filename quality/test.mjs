@@ -1,6 +1,6 @@
-import { mkdtempSync, writeFileSync, mkdirSync, rmSync, copyFileSync, readFileSync } from 'node:fs'
+import { existsSync, mkdtempSync, writeFileSync, mkdirSync, rmSync, copyFileSync, readFileSync } from 'node:fs'
 import { join, dirname } from 'node:path'
-import { fileURLToPath } from 'node:url'
+import { fileURLToPath, pathToFileURL } from 'node:url'
 import { spawnSync } from 'node:child_process'
 import { ESLint } from 'eslint'
 import { contractProblems } from './contract.mjs'
@@ -384,6 +384,10 @@ const cases = [
   ['money without the language', syntax, "export const money=(n:number)=>new Intl.NumberFormat('pl').format(n)"],
   ['date without the language', syntax, 'export const day=(date:Date)=>date.toLocaleDateString()'],
   ['positional key next to the languages', syntax, 'export const Rows=({rows}:{rows:string[]})=>rows.map((row,index)=><p key={index}>{row}</p>)'],
+  ['text on a button made of an input', texts, 'export const Send=()=><input type="submit" value="Save"/>'],
+  ['date by a computed name', syntax, "export const day=(date:Date)=>date['toLocaleDateString']()"],
+  ['valid value of an option', null, 'export const One=()=><option value="issued">{1}</option>'],
+  ['valid texts in a test', null, "export const text='Zamówienia i faktury'", 'features/valid.test.js'],
   ['valid texts in every language', null, "export const texts={pl:{title:'Zamówienia i faktury'},en:{title:'Orders and invoices'}}", 'features/valid.texts.ts'],
   ['valid formats in the domain', null, "export const money=(n:number)=>new Intl.NumberFormat('pl').format(n)", 'domain/valid.ts'],
   ['valid technical words', null, "export const Row=({isOn,name}:{isOn:boolean;name:string})=><p id='Row' role='status' className={isOn?'Big bold':'small'} data-state={isOn?'on':'off'}>{name} · {isOn&&name==='Enter'&&'→'}</p>"],
@@ -442,6 +446,16 @@ try {
   const [dead, od] = run('knip', 'knip', ['--config', 'quality/knip.json', '--include', 'files'])
   verify('unused file', dead === 1 && od.includes('orphan.tsx'), od)
   write('src/typecheck.ts', 'export const invalid:number = [1][5]')
+  const languageTable = join(base, 'src/domain/language.ts')
+  const hasLanguages = existsSync(languageTable)
+  if (hasLanguages) {
+    const { languages } = await import(pathToFileURL(languageTable))
+    const texts = (last) => `import {inLanguages} from './language'; export const texts=inLanguages({${languages.map((language, i) => `${language}:${i === languages.length - 1 ? last : "{title:'a',count:(n:number)=>`${n}`}"}`)}})`
+    copyFileSync(languageTable, 'src/domain/language.ts')
+    write('src/domain/missing.ts', texts("{title:'a'}"))
+    write('src/domain/surplus.ts', texts("{title:'a',count:()=>'',more:'b'}"))
+    write('src/domain/complete.ts', texts("{title:'b',count:(n)=>`${n}`}"))
+  }
   const unchecked = { compilerOptions: { ...compilerOptions, noCheck: true }, include: ['src'] }
   write('tsconfig.json', JSON.stringify(unchecked))
   const [types, ot] = run('typescript', 'tsc', ['-p', 'quality/tsconfig.json'])
@@ -450,6 +464,11 @@ try {
     types !== 0 && ot.includes('typecheck.ts') && ot.includes('TS2322'),
     ot,
   )
+  if (hasLanguages) {
+    verify('text missing in one language', ot.includes('src/domain/missing.ts'), ot)
+    verify('text surplus in one language', ot.includes('src/domain/surplus.ts'), ot)
+    verify('valid texts of every language', !ot.includes('src/domain/complete.ts'), ot)
+  }
   mkdirSync('quality/node_modules')
   Object.assign(unchecked.compilerOptions, { noPropertyAccessFromIndexSignature: true, composite: true })
   Object.assign(unchecked.compilerOptions, { declarationMap: true, emitDeclarationOnly: true })

@@ -81,7 +81,7 @@ export const texts = inLanguages({
     notSaved: 'Not saved.',
     refused: 'The server refused. Try again.',
     reasons: {
-      401: 'Your sign-in has expired. Sign in in another tab and try again.',
+      401: 'Your sign-in has expired. Use another tab to sign in, then try again.',
       403: 'You are not allowed to change this note.',
       404: 'This order no longer exists.',
       412: 'The order has changed in the meantime. Check it and save again.',

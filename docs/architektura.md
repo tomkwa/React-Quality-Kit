@@ -44,7 +44,7 @@ Dwie liczby robią różne rzeczy. `gcTime` mówi, jak długo dane zostają w pa
 
 ## 4. Języki
 
-Aplikacja mówi po polsku i po angielsku. Przy pierwszym wejściu bierze język przeglądarki, potem pamięta wybór z menu, także w innych kartach. Język nie jest w adresie, więc link otwiera się każdemu w jego języku.
+Aplikacja mówi po polsku i po angielsku. Przy pierwszym wejściu bierze język przeglądarki, potem pamięta wybór z menu, także w innych kartach. Gdy przeglądarka blokuje pamięć strony, wybór działa do odświeżenia i tylko w tej karcie. Język nie jest w adresie, więc link otwiera się każdemu w jego języku.
 
 - Teksty leżą obok ekranu, w pliku `*.texts.ts`, we wszystkich językach naraz. Przeglądarka pobiera je razem z ekranem, więc zmiana języka niczego nie wczytuje i nie może się nie udać.
 - Nie ma osobnej biblioteki. Brak tłumaczenia pokazuje TypeScript, a odmianę („1 znak, 2 znaki, 5 znaków”) i zapis kwot zna przeglądarka (`Intl`).

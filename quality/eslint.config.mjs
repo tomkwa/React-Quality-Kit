@@ -226,13 +226,14 @@ const local = {
         }
         return undefined
       }
+      const isButton = ({ attributes }) => attributes.some((a) => key(a.name) === 'type' && /^(?:button|submit|reset)$/u.test(a.value?.value))
       const isForProgrammers = (n) => n.parent.type === 'NewExpression' && /Error$/u.test(n.parent.callee.name ?? '')
       const check = (n) => {
         const found = values(n)
         const place = shownIn(n)
         const attribute = place?.type === 'JSXAttribute' ? key(place.name) : undefined
         if (attribute && technical.test(attribute)) return
-        const isShown = place && (!attribute || spoken.test(attribute)) && found.some(hasWord)
+        const isShown = place && (!attribute || spoken.test(attribute) || (attribute === 'value' && isButton(place.parent))) && found.some(hasWord)
         if (isShown || (found.some(isSentence) && !isForProgrammers(n))) report(ctx, n, message)
       }
       return {
@@ -301,7 +302,7 @@ const positionalKey = {
   message: 'Prefer a stable record ID to a positional key.',
 }
 const formats = {
-  selector: "MemberExpression[object.name='Intl'], MemberExpression[property.name=/^toLocale(?:Date|Time)?String$/]",
+  selector: "MemberExpression[object.name='Intl'], MemberExpression[property.name=/^toLocale(?:Date|Time)?String$/], MemberExpression[property.value=/^toLocale(?:Date|Time)?String$/]",
   message: 'Money, numbers and dates are written differently in each language. Format them in src/domain/ for the language from useLanguage().',
 }
 const reactPreset = react.configs['recommended-typescript']
@@ -393,7 +394,7 @@ export default defineConfig([
     ? [
         {
           files,
-          ignores: ['src/**/*.texts.ts', 'src/**/*.test.{ts,tsx}', languageTable],
+          ignores: ['src/**/*.texts.ts', 'src/**/*.test.*', languageTable],
           rules: { 'project/texts-in-languages': 'error' },
         },
         { files, ignores: ['src/domain/**'], rules: { 'no-restricted-syntax': ['error', positionalKey, formats] } },

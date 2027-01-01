@@ -80,7 +80,7 @@ function Result({ outcome, order }: { outcome: keyof typeof tones; order: Order 
           </Link>
         )}
         <Button type="button" variant="outline" size="lg" onClick={startNew}>
-          {t.title}
+          {t.startNew}
         </Button>
       </CardContent>
     </Card>

@@ -23,7 +23,8 @@ function show(language: Language) {
 export function startLanguage() {
   show(shown)
   window.addEventListener('storage', (event) => {
-    if (event.key === key) show(preferredLanguage(event.newValue, navigator.languages))
+    const isEverythingCleared = event.key === null
+    if (event.key === key || isEverythingCleared) show(preferredLanguage(event.newValue, navigator.languages))
   })
 }
 
