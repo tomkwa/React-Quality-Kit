@@ -425,7 +425,7 @@ const cases = [
   ['valid address from outside', null, "declare const Link:(p:{to:string})=>null; export const Go=({to}:{to:string})=><Link to={to}/>", 'components/go.tsx'],
   ['valid API address', null, "declare const api:{GET(path:string):unknown}; export const load=()=>api.GET('/orders/list')", 'queries/list.ts'],
   ['address after a changing part', below, "export const stock='/north/stock'", 'components/stock.ts'],
-  ['address before a number after a changing part', below, "export const pathOf=(id:string)=>'/north/stock/'+id", 'components/stockItem.ts'],
+  ['address before a number after a changing part', below, "export const pathOf=(id:string)=>'/north/box/'+id", 'components/stockItem.ts'],
   ['valid words with a slash next to pages of changing parts', null, "export const words=['/v1','/icons/arrow','/h']", 'components/words.ts'],
   ['name in every language outside a route', texts, "declare const inLanguages:(t:object)=>object; export const name=inLanguages({pl:'Nowe zamówienie',en:'New order'})", 'components/name.ts'],
   ['valid name of a page in its route', null, "declare const inLanguages:(t:object)=>object; export const name=inLanguages({pl:'Nowe zamówienie',en:'New order'})", 'routes/valid.ts'],
@@ -445,7 +445,7 @@ try {
   write('tsconfig.json', JSON.stringify({ compilerOptions, include: ['src'] }))
   write('src/index.css', '--color-good: var(--good);')
   write('src/routes/__root.tsx', 'export const Route=1')
-  write('src/routeTree.gen.ts', "declare const tree: {\n  '/': { fullPath: '/' }\n  '/orders/': { fullPath: '/orders' }\n  '/orders/$orderId': { fullPath: '/orders/$orderId' }\n  '/$name/': { fullPath: '/$name/' }\n  '/$shop/$place': { fullPath: '/$shop/$place' }\n  '/$shop/stock': { fullPath: '/$shop/stock' }\n  '/$shop/stock/$itemId': { fullPath: '/$shop/stock/$itemId' }\n}")
+  write('src/routeTree.gen.ts', "declare const tree: {\n  '/': { fullPath: '/' }\n  '/orders/': { fullPath: '/orders' }\n  '/orders/$orderId': { fullPath: '/orders/$orderId' }\n  '/$name/': { fullPath: '/$name/' }\n  '/$shop/$place': { fullPath: '/$shop/$place' }\n  '/$shop/stock': { fullPath: '/$shop/stock' }\n  '/$shop/box/$itemId': { fullPath: '/$shop/box/$itemId' }\n}")
   write('src/domain/language.ts', "export const languages=['pl','en']")
   write('package.json', JSON.stringify({ name: 'fixture', private: true, dependencies: { next: '16.5.3' } }))
   write(
