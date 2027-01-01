@@ -45,7 +45,7 @@ function rowAfter(frame: HTMLElement, step: number) {
 }
 
 const isMovable = (frame: HTMLElement, target: EventTarget | null) =>
-  target === document.body || (target instanceof Element && (frame.contains(target) || target.matches('input[type=search]')))
+  target === document.body || (target instanceof Element && (frame.contains(target) || target.matches('input[type=search], a[aria-current=page]')))
 
 function useRowKeys(frame: HTMLElement | null) {
   useEffect(() => {

@@ -52,17 +52,18 @@ const warnings = {
 }
 
 function Reading({ orderId, order }: { orderId: string; order: ReturnType<typeof useOrder> }) {
-  if (order.isPending) return <Listed orderId={orderId} />
+  if (order.data === undefined) return <Listed orderId={orderId} order={order} />
   return order.isError && <LoadProblem text={order.data ? 'Nie udało się odświeżyć danych. Widzisz poprzednie.' : 'Nie udało się wczytać zamówienia.'} query={order} />
 }
 
-function Listed({ orderId }: { orderId: string }) {
+function Listed({ orderId, order }: { orderId: string; order: ReturnType<typeof useOrder> }) {
   const listed = useListedOrder(orderId)
   return (
     <>
       {listed && <p>{invoiceText(listed)}</p>}
       {listed?.note && <p className="wrap-anywhere whitespace-pre-wrap">Notatka: {listed.note}</p>}
-      <Notice tone="wait">Wczytuję…</Notice>
+      {order.isPending && <Notice tone="wait">Wczytuję…</Notice>}
+      {order.isError && <LoadProblem text={`Nie udało się wczytać zamówienia.${listed ? ' Widzisz dane z listy.' : ''}`} query={order} />}
     </>
   )
 }
