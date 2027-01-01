@@ -299,20 +299,31 @@ const local = {
       }
     }),
     'look-in-the-kit': rule((ctx) => {
-      const control = /^(?:button|input|select|textarea|label)$/u
-      const color = /(?:^|[\s:])(?:text|bg|border|ring|outline|fill|stroke|from|via|to|shadow|accent|caret|decoration|divide|placeholder)-(?:(?:red|orange|amber|yellow|lime|green|emerald|teal|cyan|sky|blue|indigo|violet|purple|fuchsia|pink|rose|slate|gray|zinc|neutral|stone)-\d{2,3}|black|white|\[(?:#|rgb|hsl|oklch))/u
-      const check = (n, value) => {
-        if (typeof value === 'string' && color.test(value))
-          report(ctx, n, 'A color has a name that says what it means, such as text-good or text-destructive. The names are in src/index.css, add one there when it is missing.')
-      }
+      const control = /^(?:button|input|select|textarea|label|dialog)$/u
+      const palette = 'red|orange|amber|yellow|lime|green|emerald|teal|cyan|sky|blue|indigo|violet|purple|fuchsia|pink|rose|slate|gray|zinc|neutral|stone'
+      const inClass = new RegExp(`(?:^|[\\s:!])[a-z][a-z-]*-(?:(?:${palette})-(?:50|[1-9]00|950)(?![\\w-])|\\[(?:#|rgb|hsl|hwb|lab|lch|oklab|oklch|color:))|(?:^|[\\s:!])(?:text|bg|border|ring|outline|fill|stroke|from|via|to|shadow|accent|caret|decoration|divide|placeholder)(?:-[a-z]{1,6})?-(?:black|white)(?![\\w-])`, 'u')
+      const byNumber = /#[\da-f]{3,8}\b|\b(?:rgb|hsl|hwb|lab|lch|oklab|oklch)a?\(/iu
+      const isPlace = (name) => /^(?:color|fill|stroke|background|\w*Color)$/u.test(name)
+      const isNeutral = (value) => /^(?:currentcolor|none|transparent|inherit|initial|unset|var\(.*|url\(.*|)$/iu.test(value)
+      const reject = (n) =>
+        report(ctx, n, 'A color has a name that says what it means, such as text-good or text-destructive. The names are in src/index.css, add one there when it is missing.')
+      const isInStyle = (n) => ctx.sourceCode.getAncestors(n).some((at) => at.type === 'JSXAttribute' && key(at.name) === 'style')
       return {
         JSXOpeningElement(n) {
           if (control.test(n.name.name)) report(ctx, n, 'Take the control from src/components/ui/, so that it looks the same everywhere. Add it there when it is missing.')
         },
-        Literal: (n) => check(n, n.value),
-        TemplateElement: (n) => check(n, n.value.cooked),
-        Property(n) {
-          if (/color|background|fill|stroke/iu.test(key(n.key)) && /^(?:#|rgb|hsl|oklch)/u.test(n.value.value)) check(n.value, 'text-white')
+        JSXAttribute(n) {
+          const value = text(n.value?.type === 'JSXExpressionContainer' ? n.value.expression : n.value)
+          if (isPlace(key(n.name)) && typeof value === 'string' && !isNeutral(value)) reject(n)
+        },
+        Literal(n) {
+          if (typeof n.value !== 'string') return
+          const name = n.parent.type === 'Property' && n.parent.value === n ? key(n.parent.key) : ''
+          const isColor = isPlace(name) && (byNumber.test(n.value) || (isInStyle(n) && !isNeutral(n.value)))
+          if (inClass.test(n.value) || isColor || (isInStyle(n) && byNumber.test(n.value))) reject(n)
+        },
+        TemplateElement(n) {
+          if (inClass.test(n.value.cooked) || (isInStyle(n) && byNumber.test(n.value.cooked))) reject(n)
         },
       }
     }),

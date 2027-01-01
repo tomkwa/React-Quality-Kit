@@ -10,14 +10,13 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Select } from '@/components/ui/select'
 import { useReason } from '@/components/useReason'
+import { discounts } from '@/domain/discount'
 import { maximum, moneyIn, parseCents, problemOfPrice } from '@/domain/money'
 import { useLanguage, useTexts } from '@/integrations/language'
 import { useNewOrder, useOrder, useQuote, type Order } from '@/queries/orders'
 import { texts } from './Checkout.texts'
 
 type Save = ReturnType<typeof useNewOrder>
-
-const discounts = [0, 10, 20, 30, 40, 50]
 
 const placeNew = () => ({ to: '/checkout/$orderId', params: { orderId: crypto.randomUUID() } }) as const
 

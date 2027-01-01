@@ -1,6 +1,6 @@
 # React engineering rules
 
-Applies to this application's React and TypeScript source under `src/`. Most rules are checked by `node quality/run.mjs strict`, which says what to do. This file holds what a machine cannot tell you.
+Applies to this application's React and TypeScript source under `src/`. Most rules are checked by `node quality/run.mjs strict`, which says what to do. This file holds what a machine cannot tell you. Do not add a library just because this file mentions it. `quality/` has its own npm lockfile.
 
 ## API and fake API
 
@@ -86,7 +86,7 @@ When the screen works, you are half way. Now be the person who wants to prove th
 
 ## What the checks will stop
 
-Texts, colors, controls, addresses, requests, effects and libraries in the wrong place, comments, `any`, `as`, `!`, imports back or in a circle. Each folder imports only from the ones after it: `src/routes`, `src/features`, `src/components`, `src/queries`, `src/integrations`, `src/domain`. Loading, empty, failed and waiting each look different. An event handler saves, an effect never does. In Next, check access on the server for every scoped operation.
+Texts, colors, controls, addresses, requests, effects and libraries in the wrong place, comments, `any`, `as`, `!`, imports back or in a circle. Each folder imports only from the ones after it: `src/routes`, `src/features`, `src/components`, `src/queries`, `src/integrations`, `src/domain`. Loading, empty, failed and waiting each look different. An event handler saves, an effect never does. `memo`, `useMemo` and `useCallback` only for a measured cost. In Next, start from server components, keep secrets on the server and check access on the server for every scoped operation.
 
 ## Before you hand it over
 

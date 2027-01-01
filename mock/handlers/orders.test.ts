@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
 import { test } from 'node:test'
+import { discounts } from '../../src/domain/discount.ts'
 import { maximum, parseCents } from '../../src/domain/money.ts'
 import { limit, problemOfNote } from '../../src/domain/note.ts'
 import { longestSearch } from '../../src/domain/orderFilter.ts'
@@ -62,14 +63,21 @@ test('an old version and a missing document change nothing', () => {
   assert.deepEqual(note('nobody', 'x', '0.0'), [404, { error: 'NOT_FOUND' }])
 })
 
-test('the screen and the server agree on every limit', () => {
-  for (const [index, text] of ['ą'.repeat(limit), 'ą'.repeat(limit + 1), '😀'.repeat(limit), '😀'.repeat(limit + 1)].entries()) {
-    const session = `limit ${index}`
+test('the screen and the server agree on what they take', () => {
+  const isTaken = ([status]: ReturnType<typeof send>) => status === 200
+  for (const [index, text] of ['ą'.repeat(limit), 'ą'.repeat(limit + 1), '😀'.repeat(limit), '😀'.repeat(limit + 1), 'a\0b', 'a\uD83D'].entries()) {
+    const session = `note ${index}`
     send('POST', '/orders', order, session)
-    assert.equal(note(session, text, '1.0')[0] === 200, problemOfNote(text) === null, `a note of ${Array.from(text).length} characters`)
+    assert.equal(isTaken(note(session, text, '1.0')), problemOfNote(text) === null, `note ${index} of ${Array.from(text).length} characters`)
   }
-  for (const cents of [0, 1, maximum, maximum + 1]) {
-    assert.equal(send('POST', '/orders/quote', { amountCents: cents })[0] === 200, parseCents((cents / 100).toFixed(2)) !== null, `a price of ${cents}`)
+  const take = (price: object, session: string) => [send('POST', '/orders/quote', price), send('POST', '/orders', { orderId: 'a', ...price }, session)].map(isTaken)
+  for (const amountCents of [0, 1, maximum, maximum + 1]) {
+    const isTyped = parseCents((amountCents / 100).toFixed(2)) !== null
+    assert.deepEqual(take({ amountCents }, `price ${amountCents}`), [isTyped, isTyped], `a price of ${amountCents}`)
   }
-  for (const length of [longestSearch, longestSearch + 1]) assert.equal(send('GET', `/orders?q=${'x'.repeat(length)}`)[0] === 200, length <= longestSearch, `a search of ${length} characters`)
+  for (const discountPct of [...discounts, Math.max(...discounts) + 1]) {
+    const isOffered = discounts.includes(discountPct)
+    assert.deepEqual(take({ amountCents: 100, discountPct }, `discount ${discountPct}`), [isOffered, isOffered], `a discount of ${discountPct}%`)
+  }
+  for (const length of [longestSearch, longestSearch + 1]) assert.equal(isTaken(send('GET', `/orders?q=${'x'.repeat(length)}`)), length <= longestSearch, `a search of ${length} characters`)
 })
