@@ -1,7 +1,8 @@
 import { spawnSync } from 'node:child_process'
 import { existsSync, readFileSync } from 'node:fs'
+import { createRequire } from 'node:module'
 import { resolve } from 'node:path'
-import { fileURLToPath } from 'node:url'
+import { fileURLToPath, pathToFileURL } from 'node:url'
 
 const directory = fileURLToPath(new URL('.', import.meta.url))
 const viteApp = existsSync('tsconfig.app.json')
@@ -75,6 +76,12 @@ function commandOf(pkg, bin, ...args) {
   const home = resolve(directory, 'node_modules', pkg)
   return [resolve(home, JSON.parse(readFileSync(resolve(home, 'package.json'), 'utf8')).bin[bin]), ...args]
 }
+// A page that was just added or deleted is not yet in the generated list of routes, and every check would read the old one.
+const generator = 'node_modules/@tanstack/router-generator/package.json'
+if (['src/routes/__root.tsx', 'src/routeTree.gen.ts', generator].every((file) => existsSync(file))) {
+  const { Generator, getConfig } = await import(pathToFileURL(createRequire(resolve(generator)).resolve('@tanstack/router-generator')))
+  await new Generator({ config: getConfig({ target: 'react' }, process.cwd()), root: process.cwd() }).run()
+}
 const failed = []
 for (const name of selection) {
   const [script, ...args] = name === 'contract' ? [resolve(directory, 'contract.mjs')] : commandOf(...checks[name])
@@ -83,7 +90,7 @@ for (const name of selection) {
   const result = spawnSync(process.execPath, [script, ...args], { stdio: 'inherit' })
   if (result.error) console.error(result.error)
   if (result.status !== 0) failed.push(name)
-  if (name === 'dead' && result.status === 0) {
+  if (name === 'dead') {
     const [all, ...rest] = commandOf(...checks.shared)
     const left = spawnSync(process.execPath, [all, ...rest], { encoding: 'utf8' })
     if (left.status !== 0) console.log(`Not an error. No page uses these shared parts now. Keep what a next page will need, delete what you have just added for nothing.\n${left.stdout}${left.stderr}`)

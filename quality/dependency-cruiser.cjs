@@ -16,7 +16,8 @@ module.exports = {
       { path: '^src/(features|app|pages|routes)/' },
     ),
     ...(existsSync('src/routes/__root.tsx')
-      ? [rule('pages-know-no-pages', { path: '^src/features/([^/.]+)' }, { path: '^src/features/', pathNot: '^src/features/$1[./]' })]
+      ? [rule('pages-know-no-pages', { path: '^src/features/([^/.]+)' }, { path: '^src/features/', pathNot: '^src/features/$1[./]' }),
+          rule('routes-know-no-routes', { path: '^src/routes/' }, { path: '^src/routes/', pathNot: '/-' })]
       : []),
     rule('no-route-imports-from-features', { path: '^src/features/' }, { path: '^src/(app|pages|routes)/' }),
     rule(
