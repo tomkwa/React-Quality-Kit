@@ -323,7 +323,8 @@ const local = {
       }
       // style={{ fontFamily: 'Red Hat Display' }} names a font.
       const isStyleOfColor = (n) => {
-        const name = ctx.sourceCode.getAncestors(n).findLast((at) => at.type === 'Property')
+        const around = ctx.sourceCode.getAncestors(n)
+        const name = around.slice(around.findLastIndex((at) => at.type === 'JSXAttribute')).findLast((at) => at.type === 'Property')
         return !name || /^--|color|background|border|outline|shadow|fill|stroke|filter|mask|image|decoration|emphasis|rule/iu.test(key(name.key) ?? '')
       }
       const isQuestion = (n) => n.parent.type === 'BinaryExpression' && /^[!=<>]/u.test(n.parent.operator)

@@ -449,6 +449,8 @@ const cases = [
   ['color by its name in a class', look, 'export const Edge=()=><p className="bg-[red] inset-shadow-black">{1}</p>'],
   ['mixed color in a class', look, 'export const Edge=()=><p className="bg-[color-mix(in_oklch,red,white)]">{1}</p>'],
   ['color as its own class', look, 'export const Edge=()=><p className="hover:[color:#16a34a]">{1}</p>'],
+  ['color of a drawing kept in an object', look, 'export const icons={good:<svg><path d="M0 0" stroke="#16a34a"/></svg>}'],
+  ['color of a style kept in an object', look, "export const marks={good:<p style={{color:'red'}}>{1}</p>}"],
   ['color of a wide screen', look, "export const Edge=()=><p style={{background:'color(display-p3 1 0 0)'}}>{1}</p>"],
   ['long name of a color', look, "export const Edge=()=><p style={{color:'mediumaquamarine'}}>{1}</p>"],
   ['valid font with a color in its name', null, "export const Edge=()=><p style={{fontFamily:'red, serif',gridArea:'gold'}}>{1}</p>"],
