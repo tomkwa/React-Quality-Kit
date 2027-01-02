@@ -24,6 +24,7 @@ function importsOf({ file, tree }) {
     const from = (text.startsWith('.') ? join(dirname(file), text) : text.replace(/^@\//, '')).replace(/\.tsx?$/, '')
     const { name, namedBindings } = statement.importClause ?? {}
     if (name) imports.set(name.text, `${from}#default`)
+    if (namedBindings && ts.isNamespaceImport(namedBindings)) imports.set(namedBindings.name.text, `${from}#*`)
     if (namedBindings && ts.isNamedImports(namedBindings)) for (const one of namedBindings.elements) imports.set(one.name.text, `${from}#${(one.propertyName ?? one.name).text}`)
   }
   return imports
@@ -55,11 +56,13 @@ const isNameOfPart = (node) => {
   if (ts.isPropertyAccessExpression(parent) || ts.isPropertyAssignment(parent)) return parent.name === node
   return ts.isJsxAttribute(parent) || (ts.isBindingElement(parent) && parent.propertyName === node)
 }
+// A new line with the spaces around it is only layout of the code. Any other space is shown.
+const writtenIn = (node) => (ts.isJsxText(node) ? node.text.replace(/^\s*\n\s*|\s*\n\s*$/g, '') : node.text)
 const isText = (node) => ts.isLiteralExpression(node) || ts.isJsxText(node) || ts.isTemplateHead(node) || ts.isTemplateMiddleOrTemplateTail(node)
 // In { price } the name is a variable and also the name of a field, and other fields make another helper.
 const isFieldToo = (node) =>
   ts.isShorthandPropertyAssignment(node) || (ts.isBindingElement(node) && ts.isObjectBindingPattern(node.parent) && !node.propertyName && !node.dotDotDotToken && ts.isIdentifier(node.name))
-const isNaming = (node) => (ts.isParameter(node) || ts.isVariableDeclaration(node) || ts.isBindingElement(node)) && ts.isIdentifier(node.name)
+const isNaming = (node) => (ts.isParameter(node) || ts.isVariableDeclaration(node) || ts.isBindingElement(node) || ts.isFunctionDeclaration(node)) && node.name && ts.isIdentifier(node.name)
 
 // (a) => a + 1 and function (a) { return a + 1 } are one helper.
 const resultOf = (body) => (ts.isBlock(body) && body.statements.length === 1 && ts.isReturnStatement(body.statements[0]) && body.statements[0].expression) || body
@@ -76,20 +79,29 @@ function shapeOf(helper, imports, depth = deepest) {
     if (!inner || inner.isBound) isBound = true
     return inner ? `(${inner.text})` : name
   }
-  function visit(node) {
+  // First all names, because a function may be used above the place where it is written.
+  function nameOwn(node) {
     if (ts.isTypeNode(node) || ts.isTypeParameterDeclaration(node)) return
     if (isNaming(node) && !own.has(node.name.text)) own.set(node.name.text, `$${own.size}`)
+    ts.forEachChild(node, nameOwn)
+  }
+  function visit(node) {
+    if (ts.isTypeNode(node) || ts.isTypeParameterDeclaration(node)) return
     if (isFieldToo(node)) words.push(`.${node.name.text}`)
     if (ts.isIdentifier(node)) words.push(isNameOfPart(node) ? node.text : (own.get(node.text) ?? imports.get(node.text) ?? outside(node.text)))
-    else if (isText(node)) words.push(ts.isNumericLiteral(node) ? String(Number(node.text)) : JSON.stringify(node.text.trim()))
+    else if (isText(node)) words.push(ts.isNumericLiteral(node) ? String(Number(node.text)) : JSON.stringify(writtenIn(node)))
     else {
       words.push(`<${node.kind}`)
       ts.forEachChild(node, visit)
       words.push('>')
     }
   }
-  if (ts.isFunctionLike(helper)) [...helper.parameters, resultOf(helper.body)].forEach(visit)
-  else visit(helper)
+  const isFunction = ts.isFunctionLike(helper)
+  if (isFunction && helper.modifiers?.some(({ kind }) => kind === ts.SyntaxKind.AsyncKeyword)) words.push('async')
+  if (isFunction && helper.asteriskToken) words.push('generator')
+  const parts = isFunction ? [...helper.parameters, resultOf(helper.body)] : [helper]
+  parts.forEach(nameOwn)
+  parts.forEach(visit)
   return { text: words.join(' '), size: words.filter((word) => word !== '>').length, isBound }
 }
 

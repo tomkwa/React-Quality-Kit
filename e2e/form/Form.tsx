@@ -47,7 +47,7 @@ export function Form() {
         <Delivery />
         <CityField />
       </fieldset>
-      <Parcels />
+      <Parcels isLocked={isLocked} />
     </main>
   )
 }
@@ -92,7 +92,7 @@ function Line() {
 
 const parcels = Array.from({ length: 40 }, (_, index) => ({ name: `P-${index + 1}`, quantity: { thousandths: (index + 1) * 250, unit: 'kilogram' as const } }))
 
-function Parcels() {
+function Parcels({ isLocked }: { isLocked: boolean }) {
   const t = useTexts(texts)
   const { quantity } = quantityIn(useLanguage())
   const [chosen, setChosen] = useState<string | null>(null)
@@ -106,7 +106,7 @@ function Parcels() {
         { kind: 'number', header: t.weight, width: 7, cell: (parcel) => quantity(parcel.quantity), total: sumQuantities(parcels.map((parcel) => parcel.quantity)).map(quantity) },
         {
           kind: 'text', header: t.change, width: 7,
-          cell: (parcel) => <Button type="button" variant="outline" aria-pressed={chosen === parcel.name} onClick={() => setChosen(parcel.name)}>{t.change}</Button>,
+          cell: (parcel) => <Button type="button" variant="outline" disabled={isLocked} aria-pressed={chosen === parcel.name} onClick={() => setChosen(parcel.name)}>{t.change}</Button>,
         },
       ]}
     />

@@ -34,7 +34,7 @@ export const texts = inLanguages({
     amount: 'Amount',
     note: 'Note',
     cancelled: 'Cancelled',
-    sum: 'Total without cancelled',
+    sum: 'Total excluding cancelled',
     noMore: 'More orders could not be loaded.',
     notRefreshed: 'The list could not be refreshed. Showing the previous one.',
     notLoaded: 'The orders could not be loaded.',

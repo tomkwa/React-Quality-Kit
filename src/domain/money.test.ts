@@ -6,7 +6,7 @@ import { costOf, moneyIn, readMoney, readPrice, sumMoney } from './money.ts'
 const minorIn = (text: string, currency = 'PLN') => readMoney(text, currency).value?.minor
 const millionthsIn = (text: string) => readPrice(text, 'PLN').value?.millionths
 const zloty = (minor: number) => ({ minor, currency: 'PLN' })
-const cost = (millionths: number, thousandths: number, currency = 'PLN') => costOf({ millionths, currency }, { thousandths, unit: 'kilogram' }).minor
+const cost = (millionths: number, thousandths: number, currency = 'PLN') => costOf({ millionths, currency }, { thousandths, unit: 'kilogram' })?.minor
 
 test('reads what people type as an amount', () => {
   assert.equal(minorIn('45,5'), 4_550)
@@ -63,6 +63,13 @@ test('a cost is rounded once, and a half goes away from zero', () => {
   assert.equal(cost(500_000, 1_000, 'JPY'), 1)
   assert.equal(cost(100_000, 3_000), 30)
   assert.equal(cost(999_999_999_999_999, 1_000), 100_000_000_000)
+})
+
+test('a cost or a sum too big to be exact is never shown a little wrong', () => {
+  assert.equal(cost(1_000_000, 9_999_999_999_999_000), 999_999_999_999_900)
+  assert.equal(costOf({ millionths: 999_999_999_999_999, currency: 'PLN' }, { thousandths: 999_999_999_999_999, unit: 'kilogram' }), null)
+  assert.equal(costOf({ millionths: -999_999_999_999_999, currency: 'PLN' }, { thousandths: 999_999_999_999_999, unit: 'kilogram' }), null)
+  assert.throws(() => sumMoney([zloty(Number.MAX_SAFE_INTEGER), zloty(2)]), RangeError)
 })
 
 test('a sum of 200 lines is exact, minus included, and never mixes currencies', () => {

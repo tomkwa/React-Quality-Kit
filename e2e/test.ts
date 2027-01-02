@@ -3,7 +3,7 @@ import { expect, test as base, type Page } from '@playwright/test'
 
 export { expect }
 
-// The same screen with other words needs no second look, and a look takes half a second.
+// The same screen with other words needs no second look, and a look takes half a second. A text or a description that appears or goes empty makes another screen.
 const lookedAt = new Set<string>()
 
 async function checkAccess(page: Page) {
@@ -13,7 +13,8 @@ async function checkAccess(page: Page) {
     // WebKit ends an animation inside content-visibility without ever keeping its promise, so its state is asked instead.
     const isMoving = (animation: Animation) => animation.playState === 'running' && animation.effect?.getComputedTiming().endTime !== Infinity
     while (document.getAnimations().some(isMoving)) await new Promise(requestAnimationFrame)
-    const shape = (element: Element) => [element.tagName, element.className, ...[...element.attributes].filter(({ name }) => /^(?:role|disabled|aria-(?!label|describedby|controls|owns|posinset))/.test(name)).map(({ name, value }) => name + value), element.matches(':focus')].join(' ')
+    const isState = (name: string) => /^(?:role|disabled|aria-(?!label|describedby|controls|owns|posinset))/.test(name)
+    const shape = (element: Element) => [element.tagName, element.className, ...[...element.attributes].map(({ name, value }) => name + (isState(name) ? value : value.trim() === '')), element.textContent?.trim() === '', element.matches(':focus')].join(' ')
     return [innerWidth, ...new Set([...document.querySelectorAll('body *')].map(shape))].join('\n')
   })
   if (lookedAt.has(look)) return
@@ -23,7 +24,7 @@ async function checkAccess(page: Page) {
   expect(violations.flatMap(({ id, nodes }) => nodes.map(({ target, failureSummary }) => `${id} ${target.join(' ')}: ${failureSummary}`)), 'każdy może to przeczytać i obsłużyć').toEqual([])
 }
 
-const namelessIn = (names: string) => names.split('\n').filter((line) => /^\s*- (?:button|checkbox|combobox|link|radio|searchbox|switch|textbox)\b(?![^:]*")/.test(line))
+const namelessIn = (names: string) => names.split('\n').filter((line) => /^\s*- (?:button|checkbox|combobox|link|menuitem|option|radio|searchbox|slider|spinbutton|switch|tab|textbox)\b(?![^:]*")/.test(line))
 
 // What a person must find on every screen, whatever has just happened. It runs after every scenario.
 async function checkScreen(page: Page) {

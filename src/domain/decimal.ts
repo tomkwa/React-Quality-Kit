@@ -51,16 +51,22 @@ export function typedDecimal(language: Language, steps: number, places: number, 
 
 export const withOneMeaning = (text: string) => (thousandsOrFraction.test(text) ? `${text}0` : text)
 
-export function multiplyAndRoundHalfAwayFromZero(one: number, other: number, droppedPlaces: number) {
+export function multiplyAndRoundHalfAwayFromZero(one: number, other: number, droppedPlaces: number): number | null {
   const product = BigInt(one) * BigInt(other)
   const step = 10n ** BigInt(droppedPlaces)
   const size = product < 0n ? -product : product
   const rounded = (size * 2n + step) / (step * 2n)
+  if (rounded >= 10n ** BigInt(mostDigits)) return null
   return Number(product < 0n ? -rounded : rounded)
 }
 
 export function sumsBy<Key>(rows: readonly (readonly [Key, number])[]) {
   const sums = new Map<Key, number>()
-  for (const [key, steps] of rows) sums.set(key, (sums.get(key) ?? 0) + steps)
+  for (const [key, steps] of rows) sums.set(key, exact((sums.get(key) ?? 0) + steps))
   return [...sums]
+}
+
+function exact(sum: number) {
+  if (Number.isSafeInteger(sum)) return sum
+  throw new RangeError(`Too big to add exactly: ${sum}`)
 }

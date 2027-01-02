@@ -15,7 +15,7 @@ type Save<Content, Saved> = {
   onRefused: (refusal: ApiError) => Promise<void>
 }
 
-type Versions = string[]
+type Versions = string[][]
 
 const notSaved = 'NOT_SAVED'
 const statusesAboutThePerson = [401, 403, 429]
@@ -48,14 +48,15 @@ function versionOf(value: unknown) {
 
 function afterOwnSaves<Content>(content: Content, own: Versions) {
   const seen = versionOf(content)
-  const newest = own.at(-1)
-  return seen !== undefined && newest !== undefined && own.includes(seen) ? { ...content, version: newest } : content
+  const newest = seen && own.find((row) => row.includes(seen))?.at(-1)
+  return newest ? { ...content, version: newest } : content
 }
 
 function withOwnSave(own: Versions, sent: unknown, saved: unknown) {
   const [before, after] = [versionOf(sent), versionOf(saved)]
   if (before === undefined || after === undefined) return own
-  return own.at(-1) === before ? [...own, after] : [before, after]
+  const isNext = (row: string[]) => row.at(-1) === before
+  return own.some(isNext) ? own.map((row) => (isNext(row) ? [...row, after] : row)) : [...own, [before, after]]
 }
 
 export function useSave<Content, Saved>({ kind, record, action, send, findSaved, onSaved, onRefused }: Save<Content, Saved>) {

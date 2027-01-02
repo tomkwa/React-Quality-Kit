@@ -31,10 +31,10 @@ export function readPrice(text: string, currency: string): Reading<Price, Number
   return read.problem === null ? { value: { millionths: read.value, currency }, problem: null } : read
 }
 
-export const costOf = ({ millionths, currency }: Price, { thousandths }: Quantity): Money => ({
-  minor: multiplyAndRoundHalfAwayFromZero(millionths, thousandths, pricePlaces + quantityPlaces - placesOf(currency)),
-  currency,
-})
+export function costOf({ millionths, currency }: Price, { thousandths }: Quantity): Money | null {
+  const minor = multiplyAndRoundHalfAwayFromZero(millionths, thousandths, pricePlaces + quantityPlaces - placesOf(currency))
+  return minor === null ? null : { minor, currency }
+}
 
 export const sumMoney = (amounts: readonly Money[]): Money[] =>
   sumsBy(amounts.map(({ currency, minor }) => [currency, minor] as const)).map(([currency, minor]) => ({ minor, currency }))

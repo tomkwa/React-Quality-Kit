@@ -103,10 +103,14 @@ export const useQuote = ({ amountCents, discountPct }: Price, isNeeded: boolean)
 
 const rowOf = ({ orderId, amountCents, note, invoice, cancelled }: Order): OrderRow => ({ orderId, amountCents, note, invoice, cancelled })
 
-const withRow = (list: OrderLists, row: OrderRow): OrderLists => ({
-  ...list,
-  pages: list.pages.map((page) => ({ ...page, orders: page.orders.map((old) => (old.orderId === row.orderId ? row : old)) })),
-})
+const counted = ({ amountCents, cancelled }: OrderRow) => (cancelled === null ? amountCents : 0)
+
+function withRow(list: OrderLists, row: OrderRow): OrderLists {
+  const before = rowsOf(list).find(({ orderId }) => orderId === row.orderId)
+  if (!before) return list
+  const added = counted(row) - counted(before)
+  return { ...list, pages: list.pages.map((page) => ({ ...page, sumCents: page.sumCents + added, orders: page.orders.map((old) => (old === before ? row : old)) })) }
+}
 
 async function show(client: QueryClient, saved: Order) {
   const { queryKey } = orderQuery(saved.orderId)
@@ -122,6 +126,7 @@ async function checkAfterRefusal(client: QueryClient, orderId: string, { status 
   const isRemoved = status === 410
   if (isRemoved) {
     client.setQueryData(queryKey, null)
+    client.invalidateQueries(lists).catch(reportError)
     return
   }
   client.invalidateQueries(historyQuery(orderId)).catch(reportError)

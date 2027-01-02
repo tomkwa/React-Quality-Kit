@@ -11,6 +11,7 @@ const textSize = () => Number.parseFloat(getComputedStyle(document.documentEleme
 export function useRows({ id, count, rowHeightRem, canLoadMore, loadMore }: Rows) {
   const [frame, setFrame] = useState<HTMLElement | null>(null)
   const [rowHeight, setRowHeight] = useState(() => rowHeightRem * textSize())
+  const [isScrolled, setIsScrolled] = useState(false)
   const left = useElementScrollRestoration({ id })
   const virtualizer = useVirtualizer({
     count,
@@ -28,11 +29,12 @@ export function useRows({ id, count, rowHeightRem, canLoadMore, loadMore }: Rows
   }, [isEndNear])
   useFocusBack(frame, visible.length > 0)
   useRowKeys(frame)
-  useRoomForEdges(frame, () => setRowHeight(rowHeightRem * textSize()))
+  useRoomForEdges(frame, (isHigher) => {
+    setRowHeight(rowHeightRem * textSize())
+    setIsScrolled(isHigher)
+  })
   useEffect(() => virtualizer.measure(), [virtualizer, rowHeight])
-  const height = virtualizer.getTotalSize()
-  const isScrolled = height > (virtualizer.scrollRect?.height ?? height)
-  return { setFrame, visible, firstInView: startIndex, height, isScrolled }
+  return { setFrame, visible, firstInView: startIndex, height: virtualizer.getTotalSize(), isScrolled }
 }
 
 function useFocusBack(frame: HTMLElement | null, isDrawn: boolean) {
@@ -41,7 +43,7 @@ function useFocusBack(frame: HTMLElement | null, isDrawn: boolean) {
   }, [frame, isDrawn])
 }
 
-function useRoomForEdges(frame: HTMLElement | null, onResize: () => void) {
+function useRoomForEdges(frame: HTMLElement | null, onResize: (isHigher: boolean) => void) {
   const resized = useEffectEvent(onResize)
   useEffect(() => {
     const table = frame?.querySelector('table')
@@ -49,9 +51,10 @@ function useRoomForEdges(frame: HTMLElement | null, onResize: () => void) {
     const heightOf = (edge: string) => table.querySelector(edge)?.getBoundingClientRect().height ?? 0
     const resize = new ResizeObserver(() => {
       frame.style.setProperty('scroll-padding-block', `${heightOf('thead')}px ${heightOf('tfoot')}px`)
-      resized()
+      resized(frame.scrollHeight > frame.clientHeight)
     })
     resize.observe(table)
+    resize.observe(frame)
     return () => resize.disconnect()
   }, [frame])
 }

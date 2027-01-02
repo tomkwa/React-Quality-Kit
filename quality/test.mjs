@@ -483,10 +483,11 @@ const cases = [
   ['size typed in a style', look, 'export const Box=()=><p style={{padding:17}}>{1}</p>'],
   ['valid layout in brackets', null, 'export const Box=()=><p className="grid-cols-[1fr_12rem] h-[calc(100dvh-4rem)] w-[200px] -mx-2 p-3">{1}</p>'],
   ['button that does nothing', everybody, "declare const Button:(p:{type:'button';children:number})=>null; export const Go=()=><Button type='button'>{1}</Button>"],
+  ['button in a form that only says it is a button', everybody, "declare const Button:(p:{type:'button';children:number})=>null; export const Go=()=><form><Button type={'button'}>{1}</Button></form>"],
   ['row that only a mouse opens', everybody, 'export const Row=({open}:{open:()=>void})=><tr onClick={open}><td>{1}</td></tr>'],
   ['valid button of a form', null, "declare const Button:(p:{children:number})=>null; export const Go=()=><form><Button>{1}</Button></form>"],
-  ['valid button given its action', null, "declare const Button:(p:object)=>null; export const Go=(props:object)=><Button {...props}/>"],
-  ['valid row with a link inside', null, "declare const Link:(p:{to:string;children:number})=>null; export const Row=({open}:{open:()=>void})=><tr onClick={open}><td><Link to='.'>{1}</Link></td></tr>"],
+  ['valid button given its action', null, "type Act={onClick:()=>void}; declare const Button:(p:Act)=>null; export const Go=(props:Act)=><Button {...props}/>"],
+  ['valid row with a button that does the same', null, "declare const Button:(p:{onClick:()=>void;children:number})=>null; export const Row=({open}:{open:()=>void})=><tr onClick={open}><td><Button onClick={open}>{1}</Button></td></tr>"],
   ['limit typed in a field', limit, "declare const Input:(p:{maxLength:number})=>null; export const Name=()=><Input maxLength={200}/>"],
   ['valid named limit', null, "declare const Input:(p:{maxLength:number})=>null; declare const longest:number; export const Name=()=><Input maxLength={longest}/>"],
   ['left from looking for a fault', 'no-console', "export const save=(n:number)=>{console.log(n)}"],
@@ -497,6 +498,9 @@ const cases = [
   ['valid scenario that looks with a helper', null, "declare const test:(n:string,f:()=>void)=>void; declare const expect:(n:number)=>{toBe:(n:number)=>void}; const seeOne=(n:number)=>expect(n).toBe(1); test('a',()=>{seeOne(1)})", '../e2e/helper.spec.ts'],
   ['valid scenario whose helper calls a helper', null, "declare const test:(n:string,f:()=>void)=>void; declare const expect:(n:number)=>{toBe:(n:number)=>void}; const one=(n:number)=>expect(n).toBe(1); const both=(n:number)=>{one(n);one(n)}; test('a',()=>{both(1)})", '../e2e/helpers.spec.ts'],
   ['scenario whose helper checks nothing', asserts, "declare const test:(n:string,f:()=>void)=>void; const double=(n:number)=>n*2; test('a',()=>{double(1)})", '../e2e/blind.spec.ts'],
+  ['scenario that only mentions expect', asserts, "declare const test:(n:string,f:()=>void)=>void; declare const expect:(n:number)=>{toBe:(n:number)=>void}; test('a',()=>{/* expect(1).toBe(1) */})", '../e2e/mentioned.spec.ts'],
+  ['scenario whose helper is never called', asserts, "declare const test:(n:string,f:()=>void)=>void; declare const expect:(n:number)=>{toBe:(n:number)=>void}; test('a',()=>{const see=()=>expect(1).toBe(1); 'see'.trim()})", '../e2e/uncalled.spec.ts'],
+  ['valid scenario that hands its helper over', null, "declare const test:(n:string,f:()=>void)=>void; declare const expect:(n:number)=>{toBe:(n:number)=>void}; const see=(n:number)=>{expect(n).toBe(1)}; test('a',()=>{[1].forEach(see)})", '../e2e/handed.spec.ts'],
   ['plain JS', null, 'export const sum = (a,b) => a+b', 'features/sum.js'],
 ]
 try {
@@ -710,6 +714,19 @@ try {
   write('copied/weight.ts', 'type Weight={grams:number;unit:string}; export const sumWeights=(all:Weight[])=>all.map(({unit,grams})=>[unit,grams]).map(([unit,grams])=>({grams,unit}))')
   const copies = copiesIn('copied')
   verify('same helper under other names', copies.length === 1 && copies[0].length === 3 && copies[0].every((place) => /one|two|three/.test(place)), copies)
+  const twins = [
+    ['helper that uses a function written below', 1, "const go=(a:number)=>{return [a,low(a)].map(String).join('-'); function low(b:number){return b-1}}; export const x=go", "const go=(c:number)=>{return [c,less(c)].map(String).join('-'); function less(d:number){return d-1}}; export const x=go"],
+    ['valid helpers from two libraries under one name', 0, "import * as kit from 'one'; export const show=(a:number)=>kit.write(kit.read(a+1),'x')", "import * as kit from 'two'; export const show=(a:number)=>kit.write(kit.read(a+1),'x')"],
+    ['same library under two names', 1, "import * as kit from 'one'; export const show=(a:number)=>kit.write(kit.read(a+1),'x')", "import * as all from 'one'; export const show=(a:number)=>all.write(all.read(a+1),'x')"],
+    ['valid helper that waits beside one that does not', 0, "export const show=(a:number[])=>a.map((b)=>b+1).filter((b)=>b>2)", "export const show=async (a:number[])=>a.map((b)=>b+1).filter((b)=>b>2)"],
+    ['valid helpers that join differently', 0, "export const show=(a:number[])=>a.map((b)=>b+1).filter((b)=>b>2).join('')", "export const show=(a:number[])=>a.map((b)=>b+1).filter((b)=>b>2).join(' ')"],
+  ]
+  twins.forEach(([label, count, one, other], index) => {
+    write(`twins${index}/one.ts`, one)
+    write(`twins${index}/other.ts`, other)
+    const found = copiesIn(`twins${index}`)
+    verify(label, found.length === count, found)
+  })
   const promises = [
     ['save without a number', '/orders', { post: {} }, 'Idempotency-Key'],
     ['save with an optional number', '/orders', { post: { parameters: [{ name: 'Idempotency-Key', in: 'header' }] } }, 'Idempotency-Key'],

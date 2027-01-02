@@ -17,13 +17,15 @@ type Save = ReturnType<typeof useOrderCancellation>
 type LastRead = Order | null
 type Texts = (typeof texts)['pl']
 
-function stageOf(order: LastRead, { isUndecided }: Save) {
+function stageOf(order: LastRead, { isUndecided, refusal }: Save) {
   if (isUndecided) return 'unsure'
+  if (refusal?.status === 410) return 'gone'
   if (order === null) return 'missing'
   return order.cancelled === null ? 'open' : 'cancelled'
 }
 
 function isTextAtRisk(stage: ReturnType<typeof stageOf>, typed: string | null, reason: string) {
+  if (stage === 'gone') return false
   if (stage === 'missing') return Boolean(typed)
   return stage === 'unsure' || (stage === 'open' && reason !== '')
 }
@@ -79,7 +81,7 @@ export function CancelOrder({ orderId, order }: { orderId: string; order: LastRe
   return (
     <div ref={keepFocus} tabIndex={-1} className="grid justify-items-start outline-none">
       <div ref={place} tabIndex={-1} className="grid justify-items-start gap-3 outline-none not-empty:mb-3">
-        {!canCancel && <Ended order={order} isGone={cancelling.save.refusal?.status === 410} reason={cancelling.reason} />}
+        {!canCancel && <Ended order={order} isGone={stage === 'gone'} reason={cancelling.reason} />}
         {canCancel && !isOpen && <CancelState {...cancelling} />}
       </div>
       {canCancel && <Offers {...cancelling} />}
@@ -137,7 +139,7 @@ function CancelDialog({ cancelling, title, finalFocus }: DialogProps) {
           <Input value={reason} readOnly={save.isUndecided} autoComplete="off" onChange={cancelling.type} />
         </Field>
       </form>
-      <CancelState {...cancelling} />
+      {cancelling.isOpen && <CancelState {...cancelling} />}
     </Dialog>
   )
 }

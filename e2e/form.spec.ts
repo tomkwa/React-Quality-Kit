@@ -132,15 +132,17 @@ test('FORM-05 wybór, zgoda i przełącznik działają klawiaturą i kliknięcie
   await gift.press('Space')
   await expect(gift).not.toBeChecked()
   const express = page.getByRole('switch', { name: 'Dostawa ekspresowa', exact: true })
-  await page.getByText('Dostawa ekspresowa').dblclick()
-  await expect(express).not.toBeChecked()
-  await express.press('Space')
+  await page.getByText('Dostawa ekspresowa').click()
   await expect(express).toBeChecked()
+  await page.getByText('Dostawa ekspresowa').dblclick()
+  await expect(express).toBeChecked()
+  await express.press('Space')
+  await expect(express).not.toBeChecked()
 })
 
 test('FORM-06 zablokowany formularz nie daje się zmienić', async ({ page }) => {
   await page.getByText('Zablokuj', { exact: true }).click()
-  for (const field of [quantity(page), price(page), day(page)]) await expect(field).toBeDisabled()
+  for (const field of [quantity(page), price(page), day(page), page.getByRole('button', { name: 'Zmień' }).first()]) await expect(field).toBeDisabled()
   for (const control of [page.getByRole('radio', { name: 'Metry' }), page.getByRole('checkbox'), page.getByRole('switch', { name: 'Dostawa ekspresowa' })]) await expect(control).toBeDisabled()
   for (const name of ['Zapakuj na prezent', 'Dostawa ekspresowa', 'Metry']) await page.getByText(name, { exact: true }).click({ force: true })
   for (const control of await page.locator('fieldset [role=checkbox], fieldset [role=switch]').all()) {
@@ -243,4 +245,17 @@ test('FORM-13 pole i wybór w wierszu tabeli zostawiają sobie strzałki, a pozo
   await page.keyboard.press('ArrowDown')
   await expect(rows.nth(2).getByRole('button', { name: 'Zmień' })).toBeFocused()
   await page.evaluate(() => document.querySelectorAll('tbody input, tbody [role=radio]').forEach((added) => added.remove()))
+})
+
+test('FORM-14 tabela, której brakuje tylko kilku pikseli, też daje się przewinąć klawiaturą', async ({ page }) => {
+  const table = page.getByRole('table', { name: 'Paczki' })
+  const frame = page.getByRole('region', { name: 'Paczki' })
+  await expect(frame).toBeVisible()
+  const { all, header } = await frame.evaluate((element) => ({ all: element.scrollHeight, header: innerHeight - element.clientHeight }))
+  const { width } = page.viewportSize()!
+  await page.setViewportSize({ width, height: all + header + 10 })
+  await expect(frame).toHaveCount(0)
+  await expect(table).toBeVisible()
+  await page.setViewportSize({ width, height: all + header - 30 })
+  await expect(frame).toHaveAttribute('tabindex', '0')
 })

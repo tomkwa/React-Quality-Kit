@@ -356,7 +356,8 @@ const local = {
           const { openingElement: open } = n
           const has = attributes(open)
           const above = ctx.sourceCode.getAncestors(n).filter((at) => at.type === 'JSXElement').map((at) => at.openingElement)
-          const type = open.attributes.find((a) => a.name?.name === 'type')?.value?.value
+          const typed = open.attributes.find((a) => a.name?.name === 'type')?.value
+          const type = text(typed?.type === 'JSXExpressionContainer' ? typed.expression : typed)
           const isSubmit = type === 'submit' || type === 'reset' || (!type && above.some((at) => tag(at) === 'form'))
           if (/^(?:button|Button|MenuItem)$/u.test(tag(open)) && !isSubmit && ![...has].some((name) => /^(?:\.\.\.|on[A-Z]\w*|render|form)$/u.test(name)) && !above.some((at) => attributes(at).has('render')))
             report(ctx, open, 'This button does nothing. Give it its action or leave it out until there is one.')
@@ -375,7 +376,6 @@ const local = {
       CallExpression(n) {
         const body = n.callee.name === 'test' && n.arguments.at(-1)
         if (!body || !/Function/u.test(body.type)) return
-        const textOf = (node) => ctx.sourceCode.getText(node)
         // A helper may look for the scenario: one of this file that has an expect, or one from another file that says so in its name.
         const known = new Set()
         const isLooking = (name) => {
@@ -384,7 +384,15 @@ const local = {
           const meanings = ctx.sourceCode.scopeManager.scopes.flatMap(({ set }) => set.get(name)?.defs ?? [])
           return meanings.some(({ type, node }) => (type === 'ImportBinding' ? /^(?:expect|assert|check|verify|see)/u.test(name) : asks(node)))
         }
-        const asks = (node) => /\bexpect\b/u.test(textOf(node)) || [...textOf(node).matchAll(/(?<![.\w])([A-Za-z_$][\w$]*)\s*\(/gu)].some(([, name]) => isLooking(name))
+        // expect(a).not.toBe(b) and expect.poll(a).toBe(b) both start with expect.
+        const startOf = (node) => (node.type === 'CallExpression' ? startOf(node.callee) : node.type === 'MemberExpression' ? startOf(node.object) : node.name)
+        // A function only written down has not looked yet. It counts where its name is used.
+        const isWrittenDown = (node) => node.type === 'FunctionDeclaration' || (node.type === 'VariableDeclarator' && /Function/u.test(node.init?.type))
+        const partsOf = (node) => (ctx.sourceCode.visitorKeys[node.type] ?? []).flatMap((name) => node[name] ?? [])
+        const asks = (node) =>
+          (node.type === 'CallExpression' && startOf(node) === 'expect') ||
+          (node.type === 'Identifier' && node.name !== 'expect' && isLooking(node.name)) ||
+          partsOf(node).some((part) => !isWrittenDown(part) && asks(part))
         if (!asks(body)) report(ctx, n, 'This scenario checks nothing. Say with expect what the person sees or what the server has got.')
       },
     })),

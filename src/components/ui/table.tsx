@@ -68,6 +68,7 @@ function Table<Row>({ id = "rows", label, columns, rows, keyOf, linkTo, more }: 
     },
   })
   const hasTotal = columns.slice(1).some(({ total }) => !isEmpty(total))
+  const lastRow = more?.hasNextPage ? undefined : rows.length + (hasTotal ? 2 : 1)
   const needsOwnFocus = isScrolled && !linkTo
   return (
     <div
@@ -80,7 +81,7 @@ function Table<Row>({ id = "rows", label, columns, rows, keyOf, linkTo, more }: 
       <table
         role="table"
         aria-label={label}
-        aria-rowcount={more?.hasNextPage ? -1 : rows.length + (hasTotal ? 2 : 1)}
+        aria-rowcount={lastRow ?? -1}
         className="block text-left text-sm"
         style={tracksOf(columns)}
       >
@@ -104,7 +105,7 @@ function Table<Row>({ id = "rows", label, columns, rows, keyOf, linkTo, more }: 
             )
           })}
         </tbody>
-        {hasTotal && <Total columns={columns} />}
+        {hasTotal && <Total columns={columns} rowIndex={lastRow} />}
       </table>
     </div>
   )
@@ -166,10 +167,10 @@ function placeOf(hasSecond: boolean, hasMoved: boolean) {
   return hasMoved ? { name: "content-start @4xl:content-center", under: "flex @4xl:hidden" } : { name: "content-center", under: "hidden" }
 }
 
-function Total<Row>({ columns: [name, ...others] }: { columns: Columns<Row> }) {
+function Total<Row>({ columns: [name, ...others], rowIndex }: { columns: Columns<Row>; rowIndex: number | undefined }) {
   return (
     <tfoot role="rowgroup" className="sticky bottom-0 z-10 block bg-background">
-      <tr role="row" className={`${line} min-h-12 border-t py-2 font-semibold`}>
+      <tr role="row" aria-rowindex={rowIndex} className={`${line} min-h-12 border-t py-2 font-semibold`}>
         <th role="rowheader" scope="row" className="font-semibold wrap-anywhere">{name.total}</th>
         {others.map((column) => (
           <td key={column.header} role="cell" className={lookOf(column)}>{column.total}</td>
