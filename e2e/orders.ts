@@ -18,4 +18,10 @@ export async function someoneNotes(request: APIRequestContext, orderId: string, 
   expect((await request.put(`/api/orders/${orderId}/note`, { headers, data: { note }, maxRetries })).status()).toBe(200)
 }
 
+export async function someoneCancels(request: APIRequestContext, orderId: string, reason: string) {
+  const { version } = await readOrder(request, orderId)
+  const headers = { 'Idempotency-Key': randomUUID(), 'If-Match': `"${version}"` }
+  expect((await request.put(`/api/orders/${orderId}/cancellation`, { headers, data: { reason }, maxRetries })).status()).toBe(200)
+}
+
 export const breakReads = (page: Page, orderId: string, status: number) => breakReadsOf(page, `**/api/orders/${orderId}`, status)

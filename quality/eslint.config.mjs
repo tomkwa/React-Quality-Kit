@@ -314,6 +314,8 @@ const local = {
     'look-in-the-kit': rule((ctx) => {
       const control = /^(?:button|input|select|textarea|label|dialog)$/u
       const drawn = /^(?:color|fill|stroke|stopColor|floodColor|lightingColor)$/u
+      const size = /(?:^|[\s:!-])(?:[pm][trblxyse]?|gap(?:-[xy])?|space-[xy]|text|rounded(?:-[trbl]{1,2})?|tracking|leading)-\[(?![a-z]+:|var\()[^\]]*\d[^\]]*\]/u
+      const isSizeKey = /^(?:padding|margin|gap|rowGap|columnGap|fontSize|lineHeight|letterSpacing|borderRadius)(?:Top|Right|Bottom|Left|Inline|Block)?$/u
       const reject = (n) =>
         report(ctx, n, 'A color has a name that says what it means, such as text-good or text-destructive. The names are in src/index.css, add one there when it is missing.')
       // Where the look is set: style on anything, and the color of an element of the browser. A prop of your own component may be called color.
@@ -330,6 +332,9 @@ const local = {
       const isQuestion = (n) => n.parent.type === 'BinaryExpression' && /^[!=<>]/u.test(n.parent.operator)
       const isNamedLikeColor = (n) => n.parent.type === 'Property' && n.parent.value === n && /^(?:color|fill|stroke|background|\w*Color)$/u.test(key(n.parent.key))
       const check = (n, value) => {
+        const isOneOff = typeof value === 'string' && size.test(value)
+        const isTypedSize = n.parent.type === 'Property' && n.parent.value === n && isSizeKey.test(key(n.parent.key)) && /[1-9]/u.test(value) && isLook(n)
+        if (isOneOff || isTypedSize) report(ctx, n, 'Spaces, letters and corners come in the steps of the theme, such as p-3, text-sm or rounded-lg. A size used once makes every screen a little different.')
         if (typeof value !== 'string' || isQuestion(n)) return
         if (classColor.test(value) || (isLook(n) && isStyleOfColor(n) && hasRawColor(value)) || (isNamedLikeColor(n) && numberColor.test(value))) reject(n)
       }
@@ -341,6 +346,48 @@ const local = {
         TemplateElement: (n) => check(n, n.value.cooked),
       }
     }),
+    'works-for-everybody': rule((ctx) => {
+      const attributes = (n) => new Set(n.attributes.map((a) => (a.type === 'JSXSpreadAttribute' ? '...' : key(a.name))))
+      const tag = (n) => n.name.name ?? ''
+      const isControl = (n) => /^(?:a|button|Button|Link)$/u.test(tag(n))
+      const holds = (n, test) => n?.type === 'JSXElement' ? test(n.openingElement) || n.children.some((child) => holds(child, test)) : n?.type === 'JSXFragment' ? n.children.some((child) => holds(child, test)) : n?.type === 'JSXExpressionContainer' && /<(?:a|button|Button|Link)\b/u.test(ctx.sourceCode.getText(n))
+      return {
+        JSXElement(n) {
+          const { openingElement: open } = n
+          const has = attributes(open)
+          const above = ctx.sourceCode.getAncestors(n).filter((at) => at.type === 'JSXElement').map((at) => at.openingElement)
+          const type = open.attributes.find((a) => a.name?.name === 'type')?.value?.value
+          const isSubmit = type === 'submit' || type === 'reset' || (!type && above.some((at) => tag(at) === 'form'))
+          if (/^(?:button|Button|MenuItem)$/u.test(tag(open)) && !isSubmit && ![...has].some((name) => /^(?:\.\.\.|on[A-Z]\w*|render|form)$/u.test(name)) && !above.some((at) => attributes(at).has('render')))
+            report(ctx, open, 'This button does nothing. Give it its action or leave it out until there is one.')
+          if (/^(?:tr|td|li|div|span|article|section|ul|p)$|(?:Row|Cell|Card|Item)$/u.test(tag(open)) && tag(open) !== 'MenuItem' && has.has('onClick') && !has.has('onKeyDown') && !has.has('role') && !n.children.some((child) => holds(child, isControl)))
+            report(ctx, open, 'Only a mouse can do this. Put a Link or a Button inside, which the keyboard also reaches.')
+        },
+      }
+    }),
+    'named-limit': rule((ctx) => ({
+      JSXAttribute(n) {
+        if (/^(?:maxLength|minLength)$/u.test(key(n.name)) && /\d/u.test(text(n.value?.type === 'JSXExpressionContainer' ? n.value.expression : n.value) ?? ''))
+          report(ctx, n, 'A limit has a name in src/domain/, where the rule, the sentence and the test of the server take it from.')
+      },
+    })),
+    'test-asserts': rule((ctx) => ({
+      CallExpression(n) {
+        const body = n.callee.name === 'test' && n.arguments.at(-1)
+        if (!body || !/Function/u.test(body.type)) return
+        const textOf = (node) => ctx.sourceCode.getText(node)
+        // A helper may look for the scenario: one of this file that has an expect, or one from another file that says so in its name.
+        const known = new Set()
+        const isLooking = (name) => {
+          if (known.has(name)) return false
+          known.add(name)
+          const meanings = ctx.sourceCode.scopeManager.scopes.flatMap(({ set }) => set.get(name)?.defs ?? [])
+          return meanings.some(({ type, node }) => (type === 'ImportBinding' ? /^(?:expect|assert|check|verify|see)/u.test(name) : asks(node)))
+        }
+        const asks = (node) => /\bexpect\b/u.test(textOf(node)) || [...textOf(node).matchAll(/(?<![.\w])([A-Za-z_$][\w$]*)\s*\(/gu)].some(([, name]) => isLooking(name))
+        if (!asks(body)) report(ctx, n, 'This scenario checks nothing. Say with expect what the person sees or what the server has got.')
+      },
+    })),
     review: rule((ctx) => {
       const { resolve } = reactNames(ctx)
       const counts = new Map()
@@ -401,6 +448,21 @@ const positionalKey = {
 const formats = {
   selector: "MemberExpression[object.name='Intl'], MemberExpression[property.name=/^toLocale(?:Date|Time)?String$/], MemberExpression[property.value=/^toLocale(?:Date|Time)?String$/]",
   message: 'Money, numbers and dates are written differently in each language. Format them in src/domain/ for the language from useLanguage().',
+}
+const handmade = {
+  selector: [
+    'CallExpression[callee.property.name=/^(?:toFixed|toPrecision)$/]',
+    // Swapping a comma and a dot, as texts or as a pattern.
+    'CallExpression[callee.property.name=/^replace(?:All)?$/][arguments.0.value=/^[.,]$/][arguments.1.value=/^[.,]$/]',
+    'CallExpression[callee.property.name=/^replace(?:All)?$/][arguments.0.regex.pattern=/^(?:,|\\\\\\.|\\[[.,]+\\])$/][arguments.1.value=/^[.,]$/]',
+    // Math.round(x * 100) / 100
+    "BinaryExpression[operator='/'][right.raw=/^1(?:_?0+)+$|^1e\\d+$/][left.callee.object.name='Math'][left.callee.property.name=/^(?:round|floor|ceil|trunc)$/]",
+    // text.split('-').map(Number), also map((part) => Number(part))
+    "CallExpression[callee.property.name='map'][callee.object.callee.property.name='split'][callee.object.arguments.0.value=/^[-.\\u002F]$/]:matches([arguments.0.name=/^(?:Number|parseInt)$/], [arguments.0.body.callee.name=/^(?:Number|parseInt)$/])",
+    // The day of a moment in London, not where the person is.
+    "CallExpression[callee.property.name=/^(?:slice|substring|split)$/][callee.object.callee.property.name='toISOString']",
+  ].join(', '),
+  message: 'Numbers and days written, read or rounded by hand go wrong in the other language, at midnight and at half a cent. Take money.ts, quantity.ts or day.ts from src/domain/, or add what is missing there.',
 }
 const reactPreset = react.configs['recommended-typescript']
 export default defineConfig([
@@ -473,10 +535,17 @@ export default defineConfig([
       '@typescript-eslint/no-unnecessary-type-assertion': 'error',
       '@typescript-eslint/no-unsafe-type-assertion': 'error',
       '@typescript-eslint/switch-exhaustiveness-check': 'error',
+      '@typescript-eslint/no-unnecessary-condition': 'error',
       '@typescript-eslint/consistent-type-imports': 'warn',
     },
   },
   { files: ['src/components/ui/**'], rules: { '@typescript-eslint/consistent-type-imports': 'off' } },
+  {
+    files,
+    ignores: ['src/**/*.test.*'],
+    rules: { 'no-console': 'error', 'no-empty-function': 'error', 'project/works-for-everybody': 'error', 'project/named-limit': 'error' },
+  },
+  { files: ['e2e/**/*.spec.ts'], languageOptions: { parser: ts.parser }, plugins: { project: local }, rules: { 'project/test-asserts': 'error' } },
   // It warns that React Compiler skips a hook around TanStack Virtual. An adapter is where such a hook belongs.
   { files: ['src/integrations/**'], rules: { 'react-hooks/incompatible-library': 'off' } },
   ...(existsSync(apiClient)
@@ -496,7 +565,7 @@ export default defineConfig([
           ignores: ['src/**/*.texts.ts', 'src/**/*.test.*', languageTable],
           rules: { 'project/texts-in-languages': 'error' },
         },
-        { files, ignores: ['src/domain/**'], rules: { 'no-restricted-syntax': ['error', positionalKey, formats] } },
+        { files, ignores: ['src/domain/**', 'src/**/*.test.*'], rules: { 'no-restricted-syntax': ['error', positionalKey, formats, handmade] } },
       ]
     : []),
   ...(isNext

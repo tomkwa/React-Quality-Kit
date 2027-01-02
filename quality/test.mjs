@@ -4,6 +4,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url'
 import { spawnSync } from 'node:child_process'
 import { ESLint } from 'eslint'
 import { contractProblems } from './contract.mjs'
+import { copiesIn } from './copies.mjs'
 
 const base = process.cwd()
 const home = dirname(fileURLToPath(import.meta.url))
@@ -42,6 +43,9 @@ const texts = 'project/texts-in-languages'
 const syntax = 'no-restricted-syntax'
 const below = 'project/pages-stay-below'
 const look = 'project/look-in-the-kit'
+const everybody = 'project/works-for-everybody'
+const limit = 'project/named-limit'
+const asserts = 'project/test-asserts'
 const compilerOptions = {
   strict: true,
   jsx: 'react-jsx',
@@ -393,6 +397,16 @@ const cases = [
   ['valid texts in a test', null, "export const text='Zamówienia i faktury'", 'features/valid.test.js'],
   ['valid texts in every language', null, "export const texts={pl:{title:'Zamówienia i faktury'},en:{title:'Orders and invoices'}}", 'features/valid.texts.ts'],
   ['valid formats in the domain', null, "export const money=(n:number)=>new Intl.NumberFormat('pl').format(n)", 'domain/valid.ts'],
+  ['number cut by hand', syntax, 'export const two=(n:number)=>n.toFixed(2)'],
+  ['comma changed to a dot', syntax, "export const read=(text:string)=>Number(text.replace(',','.'))"],
+  ['dot changed to a comma by a pattern', syntax, "export const show=(n:number)=>String(n).replace(/\\./g,',')"],
+  ['rounding by hand', syntax, 'export const two=(n:number)=>Math.round(n*100)/100'],
+  ['rounding by hand with a power', syntax, 'export const six=(n:number)=>Math.floor(n*1e6)/1e6', 'queries/six.ts'],
+  ['day taken apart', syntax, "export const parts=(day:string)=>day.split('-').map(Number)"],
+  ['day taken apart by a function', syntax, "export const parts=(day:string)=>day.split('.').map((part)=>Number(part))", 'components/parts.ts'],
+  ['day of a moment in London', syntax, 'export const today=()=>new Date().toISOString().slice(0,10)'],
+  ['valid numbers and days in the domain', null, "export const all=(n:number,day:string)=>[n.toFixed(2),Math.round(n*100)/100,String(n).replace(',','.'),day.split('-').map(Number)]", 'domain/handmade.ts'],
+  ['valid other replacing, rounding and splitting', null, "export const all=(n:number,text:string)=>[text.replace(',',' '),text.replaceAll('.',''),Math.round(n/100),Math.round(n)/2,text.split('-').map((part)=>part.trim()),text.split(',').map(Number),new Date(n).toISOString()]"],
   ['valid technical words', null, "export const Row=({isOn,name}:{isOn:boolean;name:string})=><p id='Row' role='status' className={isOn?'Big bold':'small'} data-state={isOn?'on':'off'}>{name} · {isOn&&name==='Enter'&&'→'}</p>"],
   ['valid error for programmers', null, "export const fail=()=>{throw new Error('No handler for this route')}"],
   ['address of a page in a component', below, "declare const Link:(p:{to:string})=>null; export const Home=()=><Link to='/orders'/>", 'components/home.tsx'],
@@ -458,12 +472,31 @@ const cases = [
   ['valid prop called color of an own component', null, "declare const Badge:(p:{color:string;fill:string})=>null; export const Good=()=><Badge color='good' fill='solid'/>"],
   ['valid mix of named colors', null, "export const Edge=()=><p style={{color:'color-mix(in oklch, var(--good) 50%, transparent)',background:'no-repeat center/cover url(/red.png)'}}>{1}</p>"],
   ['valid question about a color', null, "export const Edge=({kind}:{kind:string})=><p style={{height:kind==='red'?1:2}}>{1}</p>"],
-  ['valid size in brackets', null, 'export const Edge=()=><p className="w-[200px] border-[3px] text-[13px] bg-[var(--good)]">{1}</p>'],
+  ['valid size in brackets', null, 'export const Edge=()=><p className="w-[200px] border-[3px] bg-[var(--good)]">{1}</p>'],
   ['valid drawing in the color of its text', null, 'export const Line=()=><svg><path d="M0 0" stroke="currentColor" fill="none"/></svg>'],
   ['valid place and size in a style', null, "export const Row=({y}:{y:number})=><p style={{height:y,transform:`translateY(${y}px)`,color:'var(--good)'}}>{1}</p>"],
   ['valid color that is data', null, "export const products=[{name:'t-1',color:'red'}]; export const hash='#orders'; export const size='red-100'; export const sku='box-red-100'"],
   ['valid colors with a meaning', null, 'export const Good=()=><p className="border-2 text-sm text-good bg-muted from-background to-muted">{1}</p>'],
   ['valid control in the kit', null, 'export const Select=()=><select aria-label={`${1}`}><option>{1}</option></select>', 'components/ui/select.tsx'],
+  ['size used once', look, 'export const Box=()=><p className="p-[13px]">{1}</p>'],
+  ['letters of a size used once', look, 'export const Box=()=><p className="md:text-[11px] rounded-[7px]">{1}</p>'],
+  ['size typed in a style', look, 'export const Box=()=><p style={{padding:17}}>{1}</p>'],
+  ['valid layout in brackets', null, 'export const Box=()=><p className="grid-cols-[1fr_12rem] h-[calc(100dvh-4rem)] w-[200px] -mx-2 p-3">{1}</p>'],
+  ['button that does nothing', everybody, "declare const Button:(p:{type:'button';children:number})=>null; export const Go=()=><Button type='button'>{1}</Button>"],
+  ['row that only a mouse opens', everybody, 'export const Row=({open}:{open:()=>void})=><tr onClick={open}><td>{1}</td></tr>'],
+  ['valid button of a form', null, "declare const Button:(p:{children:number})=>null; export const Go=()=><form><Button>{1}</Button></form>"],
+  ['valid button given its action', null, "declare const Button:(p:object)=>null; export const Go=(props:object)=><Button {...props}/>"],
+  ['valid row with a link inside', null, "declare const Link:(p:{to:string;children:number})=>null; export const Row=({open}:{open:()=>void})=><tr onClick={open}><td><Link to='.'>{1}</Link></td></tr>"],
+  ['limit typed in a field', limit, "declare const Input:(p:{maxLength:number})=>null; export const Name=()=><Input maxLength={200}/>"],
+  ['valid named limit', null, "declare const Input:(p:{maxLength:number})=>null; declare const longest:number; export const Name=()=><Input maxLength={longest}/>"],
+  ['left from looking for a fault', 'no-console', "export const save=(n:number)=>{console.log(n)}"],
+  ['error thrown away', 'no-empty-function', "export const load=(p:Promise<number>)=>p.catch(()=>{})"],
+  ['question with one answer', '@typescript-eslint/no-unnecessary-condition', "const rows=[1]; export const count=()=>rows?rows.length:0"],
+  ['scenario that checks nothing', asserts, "declare const test:(n:string,f:(p:{page:{goto:(u:string)=>Promise<void>}})=>Promise<void>)=>void; test('a',async({page})=>{await page.goto('/')})", '../e2e/nothing.spec.ts'],
+  ['valid scenario', null, "declare const test:(n:string,f:()=>void)=>void; declare const expect:(n:number)=>{toBe:(n:number)=>void}; test('a',()=>{expect(1).toBe(1)})", '../e2e/valid.spec.ts'],
+  ['valid scenario that looks with a helper', null, "declare const test:(n:string,f:()=>void)=>void; declare const expect:(n:number)=>{toBe:(n:number)=>void}; const seeOne=(n:number)=>expect(n).toBe(1); test('a',()=>{seeOne(1)})", '../e2e/helper.spec.ts'],
+  ['valid scenario whose helper calls a helper', null, "declare const test:(n:string,f:()=>void)=>void; declare const expect:(n:number)=>{toBe:(n:number)=>void}; const one=(n:number)=>expect(n).toBe(1); const both=(n:number)=>{one(n);one(n)}; test('a',()=>{both(1)})", '../e2e/helpers.spec.ts'],
+  ['scenario whose helper checks nothing', asserts, "declare const test:(n:string,f:()=>void)=>void; const double=(n:number)=>n*2; test('a',()=>{double(1)})", '../e2e/blind.spec.ts'],
   ['plain JS', null, 'export const sum = (a,b) => a+b', 'features/sum.js'],
 ]
 try {
@@ -592,6 +625,7 @@ try {
   write('src/features/Help.texts.ts', 'export const texts = 1')
   write('src/components/Loose.tsx', 'export const Loose = () => <Label>Name</Label>')
   write('src/components/ui/label.tsx', 'export const Label = (props: object) => <label {...props} />')
+  write('src/components/Named.tsx', 'export const Named = () => <>{[<Label><Checkbox />Gift</Label>, <Label><Switch />Express</Label>, <Label><Radio value="a" />Metres</Label>]}</>')
   const [, routes] = run('dependency-cruiser', 'depcruise', ['--config', 'quality/dependency-cruiser.cjs', 'src'])
   verify('page imports a page', routes.includes('pages-know-no-pages: src/features/Orders.ts → src/features/Help.texts.ts'), routes)
   verify('valid section of the same page', !routes.includes('Orders/Row.ts'), routes)
@@ -601,6 +635,7 @@ try {
   verify('component imports a route', routes.includes('no-upward-imports'), routes)
   const [a11yLabels, labels] = run('oxlint', 'oxlint', ['--config', 'quality/oxlint.json', '--format', 'unix', '--no-ignore', 'src'])
   verify('label without a control', a11yLabels === 1 && /Loose\.tsx.*label-has-associated-control/.test(labels), labels)
+  verify('valid label around a checkbox, a switch and a radio', a11yLabels === 1 && !/Named\.tsx.*label-has-associated-control/.test(labels), labels)
   verify('valid library label', a11yLabels === 1 && !/ui[\\/]label\.tsx/.test(labels), labels)
   write('mock/handlers.ts', 'export const answer = 1')
   write('src/components/fake.ts', "import '../../mock/handlers'")
@@ -666,6 +701,15 @@ try {
     paths: { [path]: operation },
     components: { parameters: { Number: { name: 'Idempotency-Key', in: 'header', required: true } } },
   })
+  write('copied/one.ts', "import {limit} from './limit'; const tidy=(text:string)=>text.trim().replace(/\\s+/g,' ').slice(0,limit); export const one=tidy")
+  write('copied/two.ts', "import {limit as most} from './limit'; function clean(value:string){return value.trim().replace(/\\s+/g,' ').slice(0,most)} export const two=(value:string)=>clean(value)")
+  write('copied/three.ts', "import {limit} from './limit'; export const tidy=(written:string)=>written.trim().replace(/\\s+/g,' ').slice(0,limit)")
+  write('copied/other.ts', "import {limit} from './other'; export const tidy=(text:string)=>text.trim().replace(/\\s+/g,' ').slice(0,limit)")
+  write('copied/inside.ts', "export const make=(limit:number)=>{const tidy=(text:string)=>text.trim().replace(/\\s+/g,' ').slice(0,limit); return tidy}")
+  write('copied/money.ts', 'type Money={minor:number;currency:string}; export const sumMoney=(all:Money[])=>all.map(({currency,minor})=>[currency,minor]).map(([currency,minor])=>({minor,currency}))')
+  write('copied/weight.ts', 'type Weight={grams:number;unit:string}; export const sumWeights=(all:Weight[])=>all.map(({unit,grams})=>[unit,grams]).map(([unit,grams])=>({grams,unit}))')
+  const copies = copiesIn('copied')
+  verify('same helper under other names', copies.length === 1 && copies[0].length === 3 && copies[0].every((place) => /one|two|three/.test(place)), copies)
   const promises = [
     ['save without a number', '/orders', { post: {} }, 'Idempotency-Key'],
     ['save with an optional number', '/orders', { post: { parameters: [{ name: 'Idempotency-Key', in: 'header' }] } }, 'Idempotency-Key'],

@@ -5,7 +5,7 @@ import { useMenu } from '@/integrations/useMenu'
 import { LanguageSelect } from './LanguageSelect'
 import { texts } from './Shell.texts'
 
-const place = 'flex min-h-11 items-center rounded-lg px-3 text-muted-foreground hover:bg-muted hover:text-foreground aria-[current=page]:font-medium aria-[current=page]:text-foreground'
+const place = 'flex min-h-11 items-center rounded-lg px-3 whitespace-nowrap text-muted-foreground hover:bg-muted hover:text-foreground aria-[current=page]:font-medium aria-[current=page]:text-foreground'
 
 function takeFocusAlsoInSafari(event: MouseEvent<HTMLElement>) {
   const isFromKeyboard = event.detail === 0
@@ -24,7 +24,7 @@ export function Shell() {
   const menu = useMenu()
   return (
     <>
-      <header className="sticky top-0 z-10 h-(--header) border-b bg-background">
+      <header className="sticky top-0 z-20 h-(--header) overflow-x-auto border-b bg-background">
         <div className="mx-auto flex h-full max-w-5xl items-center gap-2 px-3">
           <nav aria-label={t.menu} className="flex items-center gap-2">
             {menu.map(({ to, name, isHere, isLoadedEarly }) => (

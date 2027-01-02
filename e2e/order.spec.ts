@@ -4,12 +4,13 @@ import { clickTwice, comeBack, gate, loseAnswer, onSave, pass, refuse } from './
 import { breakReads, newOrder, readOrder, someoneNotes } from './orders.ts'
 import { expect, test } from './test.ts'
 
-const note = (page: Page) => page.getByLabel('Notatka', { exact: true })
+const note = (page: Page) => page.getByRole('textbox', { name: 'Notatka', exact: true })
 const save = (page: Page) => page.getByRole('button', { name: 'Zapisz notatkę' })
 const finish = (page: Page) => page.getByRole('button', { name: 'Sprawdź i dokończ' })
 const giveUp = (page: Page) => page.getByRole('button', { name: 'Porzuć próbę' })
 const saved = (page: Page) => page.getByText('Zapisano notatkę.')
 const alert = (page: Page) => page.getByRole('alert')
+const missing = (page: Page) => page.getByRole('status').filter({ hasText: 'Nie ma takiego zamówienia.' })
 
 async function open(page: Page) {
   const orderId = await newOrder(page.request)
@@ -119,7 +120,8 @@ test('NOTE-07 odświeżenie w tle: pusty formularz bierze nowe dane, a wpisany t
   await comeBack(page)
   await expect(alert(page)).toContainText('Ktoś zmienił notatkę na: „Od Marka”.')
   await expect(note(page)).toHaveValue('Moja')
-  await page.getByRole('button', { name: 'Odrzuć moje zmiany' }).click()
+  await page.getByRole('button', { name: 'Odrzuć moje zmiany' }).press('Enter')
+  await expect(page.locator('form:focus'), 'kursor zostaje przy notatce').toHaveCount(1)
   await expect(note(page)).toHaveValue('Od Marka')
   await expect(alert(page)).toHaveCount(0)
 })
@@ -141,12 +143,12 @@ test('NOTE-08 nieudane wczytanie da się ponowić, a nieudane odświeżenie nie 
 
 test('NOTE-09 nieznane zamówienie nie udaje pustego, a usunięte w trakcie nie zabiera wpisanego tekstu', async ({ page }) => {
   await page.goto(`/orders/${randomUUID()}`)
-  await expect(alert(page)).toContainText('Nie ma takiego zamówienia.')
+  await expect(missing(page)).toBeVisible()
   await open(page)
   await note(page).fill('Długi tekst,\nktórego szkoda')
   await page.route('**/api/orders/**', refuse(404, 'NOT_FOUND'))
   await save(page).click()
-  await expect(alert(page)).toContainText('Nie ma takiego zamówienia.')
+  await expect(missing(page)).toBeVisible()
   await expect(page.getByLabel('Twoja notatka')).toHaveValue('Długi tekst,\nktórego szkoda')
 })
 
@@ -267,7 +269,7 @@ test('NOTE-17 nieudane odświeżenie po zapisie nie zabiera „Zapisano”, bo z
 
 test('NOTE-18 zły adres mówi po ludzku, co się stało', async ({ page }) => {
   await page.goto('/orders/%20')
-  await expect(alert(page)).toContainText('Nie ma takiego zamówienia.')
+  await expect(missing(page)).toBeVisible()
   await page.goto('/nie-ma-takiej-strony')
   await expect(page.getByRole('heading')).toHaveText('Nie ma takiej strony')
   await page.getByRole('link', { name: 'Przejdź na początek' }).click()
@@ -383,7 +385,7 @@ test('NOTE-25 serwer stale zwraca błąd: po powrocie można porzucić próbę, 
   await expect(alert(page)).toContainText('Nie wiemy, czy notatka się zapisała.')
   await giveUp(page).click()
   await expect(note(page)).toHaveValue('Pechowa')
-  await expect(page.getByText('Masz niezapisane zmiany.')).toBeVisible()
+  await expect(page.getByText('Ta próba niczego nie zapisała.')).toBeVisible()
   await note(page).fill('Poprawiona')
   isBroken = false
   await save(page).click()
@@ -445,7 +447,7 @@ test('NOTE-28 porzucenie próby czeka na odczyt, a bez niego ekran nadal mówi, 
   await giveUp(page).click()
   await expect(page.getByText('Sprawdzam, co jest zapisane…')).toBeVisible()
   await expect(note(page)).not.toBeEditable()
-  await expect(page.getByRole('main').getByRole('button').and(page.locator(':not([aria-disabled=true]):not([disabled])'))).toHaveCount(0)
+  await expect(page.getByRole('tabpanel').getByRole('button').and(page.locator(':not([aria-disabled=true]):not([disabled])'))).toHaveCount(0)
   slow.open()
   await expect(alert(page)).toContainText('Nie wiemy, czy notatka się zapisała.')
   await expect(note(page)).not.toBeEditable()
@@ -483,7 +485,7 @@ test('NOTE-31 przy brakującym zamówieniu ekran pyta o wyjście tylko raz i tyl
   await page.route('**/api/orders/*/note', refuse(404, 'NOT_FOUND'))
   await breakReads(page, '*', 404)
   await save(page).click()
-  await expect(alert(page)).toContainText('Nie ma takiego zamówienia.')
+  await expect(missing(page)).toBeVisible()
   await page.goBack()
   await page.getByRole('dialog').getByRole('button', { name: 'Wyjdź' }).click()
   await expect(page.getByRole('heading')).toHaveText('Zamówienie usunięte')

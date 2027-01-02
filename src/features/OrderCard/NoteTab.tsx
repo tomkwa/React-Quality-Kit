@@ -1,17 +1,16 @@
-import { useId, useState, type FormEvent } from 'react'
-import { BackToList } from '@/components/BackToList'
-import { InvoiceText } from '@/components/InvoiceText'
+import { useState, type FormEvent } from 'react'
+import { Leftover } from '@/components/Leftover'
 import { LeaveGuard } from '@/components/LeaveGuard'
-import { LoadProblem } from '@/components/LoadProblem'
 import { Notice } from '@/components/Notice'
 import { Button } from '@/components/ui/button'
-import { Label } from '@/components/ui/label'
+import { Field } from '@/components/ui/field'
 import { Textarea } from '@/components/ui/textarea'
 import { useReason } from '@/components/useReason'
 import { changedByOthers, editNote, limit, problemOfNote, unsavedIn, type Draft } from '@/domain/note'
 import { useTexts } from '@/integrations/language'
-import { useListedOrder, useOrder, useOrderNote, type Order } from '@/queries/orders'
-import { texts } from './OrderNote.texts'
+import { useKeptFocus } from '@/integrations/useKeptFocus'
+import { useListedOrder, useOrderNote, type Order } from '@/queries/orders'
+import { texts } from './NoteTab.texts'
 
 type Save = ReturnType<typeof useOrderNote>
 type Texts = (typeof texts)['pl']
@@ -29,65 +28,33 @@ function isTextAtRisk(stage: ReturnType<typeof stageOf>, typed: Draft | null, dr
   return stage === 'missing' ? Boolean(typed?.text) : draft !== null
 }
 
-export function OrderNote({ orderId }: { orderId: string }) {
-  const t = useTexts(texts)
-  const order = useOrder(orderId)
+function useNoteDraft(orderId: string, order: LastRead) {
   const save = useOrderNote(orderId)
-  const [typed, setTyped] = useState<Draft | null>(null)
+  const [typed, setDraft] = useState<Draft | null>(null)
   const mine = typed ?? save.unsaved
-  const draft = unsavedIn(mine, order.data?.note)
-  const stage = stageOf(order.data, save)
+  const draft = unsavedIn(mine, order?.note)
+  const stage = stageOf(order, save)
+  return { stage, isAtRisk: isTextAtRisk(stage, typed, draft), form: { order, save, mine, draft, setDraft } }
+}
+
+export function NoteTab({ orderId, order }: { orderId: string; order: LastRead }) {
+  const t = useTexts(texts)
+  const { stage, isAtRisk, form } = useNoteDraft(orderId, order)
   return (
-    <main className="mx-auto grid max-w-3xl gap-6 p-6">
-      <BackToList to="/orders">{t.back}</BackToList>
-      <h1 className="text-xl font-semibold wrap-anywhere">{t.title(orderId)}</h1>
-      {stage !== 'unsure' && stage !== 'gone' && <Reading orderId={orderId} order={order} />}
-      {(stage === 'gone' || stage === 'missing') && <NoOrder reason={t.noOrder[stage]} mine={mine} />}
-      {(stage === 'open' || stage === 'unsure') && (
-        <NoteForm order={order.data} save={save} mine={mine} draft={draft} setDraft={setTyped} />
-      )}
-      <LeaveGuard isUnsafe={isTextAtRisk(stage, typed, draft)} warning={t.leaving[stage === 'unsure' ? 'unsure' : 'open']} />
-    </main>
+    <div className="grid gap-6">
+      {stage === 'unread' && <Listed orderId={orderId} />}
+      {stage === 'gone' && <Notice tone="error">{t.gone}</Notice>}
+      {(stage === 'gone' || stage === 'missing') && <Leftover label={t.yourNote} text={form.mine?.text} />}
+      {(stage === 'open' || stage === 'unsure') && <NoteForm {...form} />}
+      <LeaveGuard isUnsafe={isAtRisk} warning={t.leaving[stage === 'unsure' ? 'unsure' : 'open']} />
+    </div>
   )
 }
 
-function Reading({ orderId, order }: { orderId: string; order: ReturnType<typeof useOrder> }) {
-  const t = useTexts(texts)
-  if (order.data === undefined) return <Listed orderId={orderId} order={order} />
-  return order.isError && <LoadProblem text={order.data ? t.notRefreshed : t.notLoaded} query={order} />
-}
-
-function Listed({ orderId, order }: { orderId: string; order: ReturnType<typeof useOrder> }) {
+function Listed({ orderId }: { orderId: string }) {
   const t = useTexts(texts)
   const listed = useListedOrder(orderId)
-  return (
-    <>
-      {listed && (
-        <p>
-          <InvoiceText {...listed} />
-        </p>
-      )}
-      {listed?.note && <p className="wrap-anywhere whitespace-pre-wrap">{t.listedNote(listed.note)}</p>}
-      {order.isPending && <Notice tone="wait">{t.loading}</Notice>}
-      {order.isError && <LoadProblem text={listed ? `${t.notLoaded} ${t.fromList}` : t.notLoaded} query={order} />}
-    </>
-  )
-}
-
-function NoOrder({ reason, mine }: { reason: string; mine: Draft | undefined }) {
-  const t = useTexts(texts)
-  const id = useId()
-  return (
-    <>
-      <Notice tone="error">{reason}</Notice>
-      {mine?.text && (
-        <div className="grid gap-2">
-          <Label htmlFor={id}>{t.yourNote}</Label>
-          <Textarea id={id} readOnly value={mine.text} />
-        </div>
-      )}
-    </>
-  )
+  return listed?.note && <p className="wrap-anywhere whitespace-pre-wrap">{t.listedNote(listed.note)}</p>
 }
 
 type FormProps = { order: LastRead; save: Save; mine: Draft | undefined; draft: Draft | null; setDraft: (draft: Draft | null) => void }
@@ -120,29 +87,15 @@ function useNoteForm({ order, save, draft, setDraft }: FormProps) {
 }
 
 function NoteForm(props: FormProps) {
-  const { order, save } = props
+  const { save } = props
   const form = useNoteForm(props)
   const t = useTexts(texts)
-  const id = useId()
+  const keepFocus = useKeptFocus()
   return (
-    <form onSubmit={form.submit} className="grid gap-4">
-      {order && (
-        <p>
-          <InvoiceText {...order} />
-        </p>
-      )}
-      <Label htmlFor={id}>{t.note}</Label>
-      <Textarea
-        id={id}
-        value={form.text}
-        readOnly={save.isUndecided}
-        aria-invalid={form.problem !== null}
-        aria-describedby={`${id}-help`}
-        onChange={form.type}
-      />
-      <p id={`${id}-help`} className={`text-sm ${form.problem ? 'text-destructive' : 'text-muted-foreground'}`}>
-        {form.problem ? textOfProblem(t, form.problem) : t.limit(limit)}
-      </p>
+    <form ref={keepFocus} tabIndex={-1} onSubmit={form.submit} className="grid gap-4 outline-none">
+      <Field label={t.note} hint={t.limit(limit)} error={form.problem && textOfProblem(t, form.problem)}>
+        <Textarea value={form.text} readOnly={save.isUndecided} onChange={form.type} />
+      </Field>
       <div className="min-h-12">
         <NoteState {...props} />
       </div>
@@ -172,7 +125,7 @@ function NoteState({ order, save, mine, draft }: FormProps) {
   if (save.isSaving) return <Notice tone="wait">{save.isChecking ? t.checking : t.saving}</Notice>
   if (save.isUnknown) return <Unknown refusal={save.refusal} />
   if (!order) return null
-  if (draft) return <Unsaved refusal={save.refusal} draft={draft} saved={order.note} />
+  if (draft) return <Unsaved save={save} draft={draft} saved={order.note} />
   if (mine) return <Notice tone="good">{t.alreadySaved}</Notice>
   return save.isSavedNow && <Saved isMine={save.sent?.text === order.note} />
 }
@@ -183,12 +136,12 @@ function Unknown({ refusal }: { refusal: Save['refusal'] }) {
   return <Notice tone="warn">{[t.unknown, refusal && reasonOf(refusal), t.waysOut].filter(Boolean).join(' ')}</Notice>
 }
 
-function Unsaved({ refusal, draft, saved }: { refusal: Save['refusal']; draft: Draft; saved: string }) {
+function Unsaved({ save: { refusal, isKnownNotSaved }, draft, saved }: { save: Save; draft: Draft; saved: string }) {
   const t = useTexts(texts)
   const reasonOf = useReason(t.reasons)
   const theirs = changedByOthers(draft, saved) && t.theirs(saved)
   const refused = refusal && !(theirs && refusal.status === 412) && `${t.notSaved} ${reasonOf(refusal) ?? t.refused}`
-  if (!theirs && !refused) return <p className="text-muted-foreground">{t.unsaved}</p>
+  if (!theirs && !refused) return <p className="text-muted-foreground">{isKnownNotSaved ? t.knownNotSaved : t.unsaved}</p>
   return <Notice tone={refused ? 'error' : 'warn'}>{[refused, theirs].filter(Boolean).join(' ')}</Notice>
 }
 

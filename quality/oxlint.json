@@ -25,7 +25,7 @@
     "jsx-a11y/tabindex-no-positive": "error"
   },
   "settings": {
-    "jsx-a11y": {"components": {"Button": "button", "Input": "input", "Label": "label", "Select": "select", "Textarea": "textarea"}}
+    "jsx-a11y": {"components": {"Button": "button", "Checkbox": "input", "Combobox": "input", "DayInput": "input", "Input": "input", "Label": "label", "NumberInput": "input", "Radio": "input", "Select": "select", "Switch": "input", "Textarea": "textarea"}}
   },
   "overrides": [
     {

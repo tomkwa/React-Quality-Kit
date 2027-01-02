@@ -13,8 +13,8 @@ Strona składa się z części wspólnych, a część wspólna nie zna żadnej s
 | Kursor stoi na wierszu 50 ms, wiersz dostaje fokus z klawiatury albo palec dotyka ekranu | Router pobiera kod ekranu i uruchamia `loader` trasy | `defaultPreload: 'intent'` w `src/main.tsx` |
 | `loader` | Zaczyna te same zapytania, które potem czyta ekran. Nie czeka na nie | `prepareOrder` w `src/queries/orders.ts` |
 | Klik | Ekran zmienia się od razu. Dane z pamięci są gotowe, a jeśli jeszcze jadą, widać to, co wie lista | `useListedOrder` |
-| Odpowiedź | Ekran uzupełnia się na miejscu, menu się nie rusza. Gdy wczytanie się nie uda, zostaje to, co wie lista | `src/components/Shell.tsx`, `Listed` w `src/features/OrderNote.tsx` |
-| Powrót | Ta sama lista, filtr, miejsce i zaznaczony wiersz, bez czekania na serwer | `BackToList`, `RowList` |
+| Odpowiedź | Ekran uzupełnia się na miejscu, menu się nie rusza. Gdy wczytanie się nie uda, zostaje to, co wie lista | `src/components/Shell.tsx`, `Facts` w `src/features/OrderCard/index.tsx` |
+| Powrót | Ta sama lista, filtr, miejsce i zaznaczony wiersz, bez czekania na serwer | `BackToList`, `Table` |
 
 Loader, który zwraca obietnicę, zatrzymuje klik do odpowiedzi serwera. Dlatego `prepare…` niczego nie zwraca.
 
@@ -41,7 +41,8 @@ Dwie liczby robią różne rzeczy. `gcTime` mówi, jak długo dane zostają w pa
 - Pole szukania ma własny tekst, żeby pisanie nie czekało na adres. Link, który prowadzi na tę samą listę, musi więc zachować filtr, jak „Zamówienia” w menu. Robi to tylko na swojej liście: filtr jednej listy nie może trafić do drugiej.
 - Zmiana filtra nie czyści ekranu: poprzednie wiersze bledną, a obok tytułu jest „Szukam…”. Lista się przy tym nie przesuwa.
 - Strony listy idą po znaczniku ostatniego wiersza, nie po numerze. Nowy rekord na górze niczego wtedy nie przesuwa ani nie powtarza.
-- `RowList` jest wspólną ramą każdej długiej listy: ekran podaje wiersze i wygląd jednego z nich. Rysuje tylko widoczne wiersze, prosi o następną stronę na 25 wierszy przed końcem i pamięta miejsce. Wiersze mają stałą wysokość.
+- `Table` jest wspólną tabelą dla dziesięciu i dziesięciu tysięcy wierszy: ekran opisuje raz każdą kolumnę, a wygląd wszystkich tabel jest w `src/components/ui/table.tsx`. Rysuje tylko widoczne wiersze, prosi o następną stronę na 25 wierszy przed końcem i pamięta miejsce. Wiersze mają stałą wysokość. Na wąskim ekranie kolumna z `whenNarrow: 'underName'` schodzi pod nazwę, więc nic nie ginie. Tabelę rysuj od pierwszej chwili, także bez wierszy, bo wtedy zapamiętuje, skąd człowiek wrócił.
+- Zakładki są linkami, więc najechanie wczytuje dane tak samo jak przy wierszu listy. Raz otwarta zakładka zostaje w pamięci ekranu i nie gubi wpisanego tekstu.
 - Wiersz zostawia w historii ślad `listBefore`. Dzięki niemu „Wróć do listy” cofa o jeden krok tylko wtedy, gdy ten krok naprawdę prowadzi na listę. Bez śladu jest zwykłym linkiem.
 - Strzałki chodzą po wierszach, także zaraz po kliknięciu listy w menu. Kliknięcie w menu zaczyna listę od góry, także gdy ktoś już na niej jest, a powrót od ostatniego wiersza. Safari samo nie zaznacza klikniętego linku, więc robi to `Shell`. Enter otwiera, Esc wraca. Esc w otwartym oknie zamyka tylko okno.
 - Szukanie w przeglądarce (Ctrl+F) nie widzi wierszy, których nie narysowano, więc długa lista potrzebuje własnego szukania.

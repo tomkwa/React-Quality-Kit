@@ -14,20 +14,16 @@ import {
 } from '@tanstack/react-query'
 import type { Draft } from '@/domain/note'
 import type { OrderFilter } from '@/domain/orderFilter'
-import { answer, api, ApiError } from './api'
+import { answer, api, missingAsNull, type ApiError } from './api'
 import type { components, paths } from './api.gen'
 import { useSave } from './useSave'
 
 export type Order = components['schemas']['Order']
 export type OrderRow = components['schemas']['OrderRow']
+export type Change = components['schemas']['Change']
 type OrderLists = InfiniteData<paths['/orders']['get']['responses'][200]['content']['application/json']>
 type NewOrder = { amountCents: number; discountPct: number; dueCents: number }
 type Price = { amountCents: number | null; discountPct: number }
-
-const missingAsNull = (error: unknown) => {
-  if (error instanceof ApiError && (error.status === 404 || error.status === 400)) return null
-  throw error
-}
 
 const readOrder = (orderId: string, signal?: AbortSignal) =>
   answer(api.GET('/orders/{orderId}', { params: { path: { orderId } }, signal: signal ?? null })).catch(missingAsNull)
@@ -43,6 +39,21 @@ export function prepareOrder(client: QueryClient, orderId: string) {
   client.prefetchQuery(orderQuery(orderId)).catch(reportError)
 }
 
+const historyQuery = (orderId: string) =>
+  queryOptions({
+    queryKey: ['order', orderId, 'history'],
+    queryFn: ({ signal }) => answer(api.GET('/orders/{orderId}/history', { params: { path: { orderId } }, signal })),
+    staleTime: fromHoverToClick,
+    refetchOnWindowFocus: 'always',
+    select: ({ changes }) => changes,
+  })
+
+export const useOrderHistory = (orderId: string) => useQuery(historyQuery(orderId))
+
+export function prepareOrderHistory(client: QueryClient, orderId: string) {
+  client.prefetchQuery(historyQuery(orderId)).catch(reportError)
+}
+
 const lists = { queryKey: ['orders'] }
 
 const orderListQuery = ({ q, invoice }: OrderFilter) =>
@@ -56,7 +67,9 @@ const orderListQuery = ({ q, invoice }: OrderFilter) =>
 
 const rowsOf = ({ pages }: OrderLists) => pages.flatMap(({ orders }) => orders)
 
-export const useOrders = (filter: OrderFilter) => useInfiniteQuery({ ...orderListQuery(filter), placeholderData: keepPreviousData, select: rowsOf })
+const listOf = (list: OrderLists) => ({ rows: rowsOf(list), sumCents: list.pages.at(-1)?.sumCents })
+
+export const useOrders = (filter: OrderFilter) => useInfiniteQuery({ ...orderListQuery(filter), placeholderData: keepPreviousData, select: listOf })
 
 export function prepareOrders(client: QueryClient, filter: OrderFilter) {
   client.prefetchInfiniteQuery(orderListQuery(filter)).catch(reportError)
@@ -88,7 +101,7 @@ export const useQuote = ({ amountCents, discountPct }: Price, isNeeded: boolean)
     select: (quote) => quote.amountCents,
   })
 
-const rowOf = ({ orderId, amountCents, note, invoice }: Order): OrderRow => ({ orderId, amountCents, note, invoice })
+const rowOf = ({ orderId, amountCents, note, invoice, cancelled }: Order): OrderRow => ({ orderId, amountCents, note, invoice, cancelled })
 
 const withRow = (list: OrderLists, row: OrderRow): OrderLists => ({
   ...list,
@@ -101,6 +114,18 @@ async function show(client: QueryClient, saved: Order) {
   client.setQueryData(queryKey, saved)
   client.setQueriesData<OrderLists>(lists, (list) => list && withRow(list, rowOf(saved)))
   client.invalidateQueries(lists).catch(reportError)
+  client.invalidateQueries(historyQuery(saved.orderId)).catch(reportError)
+}
+
+async function checkAfterRefusal(client: QueryClient, orderId: string, { status }: ApiError) {
+  const { queryKey } = orderQuery(orderId)
+  const isRemoved = status === 410
+  if (isRemoved) {
+    client.setQueryData(queryKey, null)
+    return
+  }
+  client.invalidateQueries(historyQuery(orderId)).catch(reportError)
+  await client.invalidateQueries({ queryKey, exact: true })
 }
 
 type OrderSave<Content> = {
@@ -121,7 +146,7 @@ function useOrderSave<Content>(orderId: string, { action, send, isIn }: OrderSav
       return order && isIn(order, content) ? order : null
     },
     onSaved: (saved) => show(client, saved),
-    onRefused: () => client.invalidateQueries(orderQuery(orderId)),
+    onRefused: (refusal) => checkAfterRefusal(client, orderId, refusal),
   })
 }
 
@@ -144,4 +169,17 @@ export const useOrderNote = (orderId: string) =>
         }),
       ),
     isIn: ({ note }, { text }) => note === text,
+  })
+
+export const useOrderCancellation = (orderId: string) =>
+  useOrderSave(orderId, {
+    action: 'cancel',
+    send: ({ reason, version }: { reason: string; version: string }, id) =>
+      answer(
+        api.PUT('/orders/{orderId}/cancellation', {
+          params: { path: { orderId }, header: { 'Idempotency-Key': id, 'If-Match': `"${version}"` } },
+          body: { reason },
+        }),
+      ),
+    isIn: ({ cancelled }, { reason }) => cancelled === reason,
   })

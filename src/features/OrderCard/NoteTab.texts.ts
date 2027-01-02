@@ -5,21 +5,12 @@ const en = pluralIn('en')
 
 export const texts = inLanguages({
   pl: {
-    back: 'Wróć do listy',
-    title: (orderId: string) => `Zamówienie ${orderId}`,
     leaving: {
       unsure: 'Nie wiemy jeszcze, czy notatka się zapisze. Po powrocie sprawdź, co jest zapisane.',
       open: 'Notatka nie jest zapisana. Po wyjściu Twój tekst może przepaść.',
     },
-    loading: 'Wczytuję…',
-    notRefreshed: 'Nie udało się odświeżyć danych. Widzisz poprzednie.',
-    notLoaded: 'Nie udało się wczytać zamówienia.',
-    fromList: 'Widzisz dane z listy.',
     listedNote: (note: string) => `Notatka: ${note}`,
-    noOrder: {
-      gone: 'Notatka się zapisała, ale ktoś usunął potem to zamówienie.',
-      missing: 'Nie ma takiego zamówienia. Ktoś mógł je usunąć albo adres jest niepełny.',
-    },
+    gone: 'Notatka się zapisała, ale ktoś usunął potem to zamówienie.',
     yourNote: 'Twoja notatka, możesz ją skopiować',
     note: 'Notatka',
     limit: (count: number) => `Najwyżej ${pl(count, { one: 'znak', few: 'znaki', many: 'znaków', other: 'znaku' })}.`,
@@ -44,25 +35,17 @@ export const texts = inLanguages({
     waysOut: 'Kliknij „Sprawdź i dokończ”, nie zapisze się drugi raz. Żeby poprawić tekst, porzuć próbę.',
     theirs: (note: string) => `Ktoś zmienił notatkę na: „${note}”. Twoja nie jest zapisana. Zastąp tamtą albo odrzuć swoją.`,
     unsaved: 'Masz niezapisane zmiany.',
+    knownNotSaved: 'Ta próba niczego nie zapisała. Popraw tekst albo zapisz ponownie.',
     saved: 'Zapisano notatkę.',
     savedThenChanged: 'Zapisano, ale potem ktoś zmienił notatkę. Widzisz jego wersję.',
   },
   en: {
-    back: 'Back to the list',
-    title: (orderId) => `Order ${orderId}`,
     leaving: {
       unsure: 'We do not know yet whether the note will be saved. When you come back, check what is saved.',
       open: 'The note is not saved. If you leave, your text may be lost.',
     },
-    loading: 'Loading…',
-    notRefreshed: 'The data could not be refreshed. Showing the previous data.',
-    notLoaded: 'The order could not be loaded.',
-    fromList: 'Showing the data from the list.',
     listedNote: (note) => `Note: ${note}`,
-    noOrder: {
-      gone: 'The note was saved, but somebody removed this order later.',
-      missing: 'There is no such order. Somebody may have removed it, or the address is incomplete.',
-    },
+    gone: 'The note was saved, but somebody removed this order later.',
     yourNote: 'Your note, ready to copy',
     note: 'Note',
     limit: (count) => `At most ${en(count, { one: 'character', other: 'characters' })}.`,
@@ -87,6 +70,7 @@ export const texts = inLanguages({
     waysOut: 'Click “Check and finish”. It will not be saved twice. To correct the text, give up this attempt.',
     theirs: (note) => `Somebody changed the note to: “${note}”. Yours is not saved. Replace theirs or discard yours.`,
     unsaved: 'You have unsaved changes.',
+    knownNotSaved: 'This attempt saved nothing. Correct the text or save again.',
     saved: 'The note is saved.',
     savedThenChanged: 'Saved, but somebody changed the note later. Showing their version.',
   },

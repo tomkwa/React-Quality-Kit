@@ -13,6 +13,11 @@ export class ApiError extends Error {
 
 export const isRefusal = (error: unknown): error is ApiError => error instanceof ApiError && error.status < 500
 
+export const missingAsNull = (error: unknown) => {
+  if (error instanceof ApiError && (error.status === 404 || error.status === 400)) return null
+  throw error
+}
+
 const codeOf = (body: unknown) =>
   typeof body === 'object' && body !== null && 'error' in body && typeof body.error === 'string' ? body.error : 'UNKNOWN'
 

@@ -1,36 +1,40 @@
-import { locales, type Language } from './language.ts'
+import { multiplyAndRoundHalfAwayFromZero, numberFormat, readDecimal, sumsBy, typedDecimal, withOneMeaning, type NumberProblem, type Reading } from './decimal.ts'
+import type { Language } from './language.ts'
+import { quantityPlaces, type Quantity } from './quantity.ts'
 
-export const maximum = 2_147_483_647
-const amount = /^(\d+)(?:[.,](\d{1,2}))?$/
+export type Money = { minor: number; currency: string }
+export type Price = { millionths: number; currency: string }
 
-function formatsOf(language: Language) {
-  const shown = new Intl.NumberFormat(locales[language], { style: 'currency', currency: 'PLN' })
-  const typed = new Intl.NumberFormat(locales[language], { useGrouping: false, minimumFractionDigits: 2 })
+const pricePlaces = 6
+
+const placesOf = (currency: string) => numberFormat('en', { style: 'currency', currency }).resolvedOptions().maximumFractionDigits ?? 2
+
+export function moneyIn(language: Language) {
+  const shown = (currency: string, most: number) =>
+    numberFormat(language, { style: 'currency', currency, minimumFractionDigits: placesOf(currency), maximumFractionDigits: most })
   return {
-    money: (cents: number) => shown.format(cents / 100),
-    typedMoney: (cents: number) => typed.format(cents / 100),
+    money: ({ minor, currency }: Money) => shown(currency, placesOf(currency)).format(minor / 10 ** placesOf(currency)),
+    price: ({ millionths, currency }: Price) => shown(currency, pricePlaces).format(millionths / 10 ** pricePlaces),
+    typedMoney: ({ minor, currency }: Money) => withOneMeaning(typedDecimal(language, minor, placesOf(currency), placesOf(currency))),
+    typedPrice: ({ millionths, currency }: Price) => withOneMeaning(typedDecimal(language, millionths, pricePlaces, placesOf(currency))),
+    currencySymbol: (currency: string) => shown(currency, pricePlaces).formatToParts(0).find(({ type }) => type === 'currency')?.value ?? currency,
   }
 }
 
-const made = new Map<Language, ReturnType<typeof formatsOf>>()
-
-export function moneyIn(language: Language) {
-  const formats = made.get(language) ?? formatsOf(language)
-  made.set(language, formats)
-  return formats
+export function readMoney(text: string, currency: string): Reading<Money, NumberProblem> {
+  const read = readDecimal(text, placesOf(currency), 'rare')
+  return read.problem === null ? { value: { minor: read.value, currency }, problem: null } : read
 }
 
-const centsIn = (text: string) => {
-  const match = amount.exec(text.replace(/\s/g, ''))
-  return match ? Number(match[1]) * 100 + Number((match[2] ?? '').padEnd(2, '0')) : 0
+export function readPrice(text: string, currency: string): Reading<Price, NumberProblem> {
+  const read = readDecimal(text, pricePlaces, 'rare')
+  return read.problem === null ? { value: { millionths: read.value, currency }, problem: null } : read
 }
 
-export function parseCents(text: string): number | null {
-  const cents = centsIn(text)
-  return cents >= 1 && cents <= maximum ? cents : null
-}
+export const costOf = ({ millionths, currency }: Price, { thousandths }: Quantity): Money => ({
+  minor: multiplyAndRoundHalfAwayFromZero(millionths, thousandths, pricePlaces + quantityPlaces - placesOf(currency)),
+  currency,
+})
 
-export function problemOfPrice(text: string) {
-  if (text === '' || parseCents(text) !== null) return null
-  return centsIn(text) > maximum ? ('tooMuch' as const) : ('notAnAmount' as const)
-}
+export const sumMoney = (amounts: readonly Money[]): Money[] =>
+  sumsBy(amounts.map(({ currency, minor }) => [currency, minor] as const)).map(([currency, minor]) => ({ minor, currency }))

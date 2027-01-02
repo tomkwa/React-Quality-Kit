@@ -1,13 +1,20 @@
 import { createFileRoute } from '@tanstack/react-router'
-import { OrderNote } from '@/features/OrderNote'
-import { prepareOrder } from '@/queries/orders'
+import { cardOf } from '@/domain/orderCard'
+import { OrderCard } from '@/features/OrderCard'
+import { prepareOrder, prepareOrderHistory } from '@/queries/orders'
 
 export const Route = createFileRoute('/orders/$orderId')({
-  loader: ({ context, params }) => prepareOrder(context.client, params.orderId),
+  validateSearch: cardOf,
+  loaderDeps: ({ search }) => search,
+  loader: ({ context, params, deps }) => {
+    prepareOrder(context.client, params.orderId)
+    if (deps.tab === 'history') prepareOrderHistory(context.client, params.orderId)
+  },
   component: OrderPage,
 })
 
 function OrderPage() {
   const { orderId } = Route.useParams()
-  return <OrderNote key={orderId} orderId={orderId} />
+  const { tab } = Route.useSearch()
+  return <OrderCard key={orderId} orderId={orderId} tab={tab} />
 }

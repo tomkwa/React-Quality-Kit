@@ -7,7 +7,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url'
 const directory = fileURLToPath(new URL('.', import.meta.url))
 const viteApp = existsSync('tsconfig.app.json')
 const checks = {
-  lint: ['eslint', 'eslint', '--config', 'quality/eslint.config.mjs', 'src'],
+  lint: ['eslint', 'eslint', '--config', 'quality/eslint.config.mjs', '--no-error-on-unmatched-pattern', 'src', 'e2e/**/*.spec.ts'],
   types: [
     'typescript',
     'tsc',
@@ -58,12 +58,13 @@ const checks = {
 }
 const command = process.argv[2] ?? 'check'
 const hasContract = existsSync('contract/openapi.json')
-const gates = ['lint', 'types', 'a11y', 'arch', 'dead', ...(hasContract ? ['contract'] : [])]
+const gates = ['lint', 'types', 'a11y', 'arch', 'dead', 'copies', ...(hasContract ? ['contract'] : [])]
+const own = { contract: 'contract.mjs', copies: 'copies.mjs' }
 const selection =
   { check: gates, review: ['lint', 'a11y', 'deps'], strict: [...gates, 'deps'] }[command] ??
-  (Object.hasOwn(checks, command) || (hasContract && command === 'contract') ? [command] : null)
+  (Object.hasOwn(checks, command) || gates.includes(command) ? [command] : null)
 if (!Array.isArray(selection)) {
-  console.error('Use node quality/run.mjs check|strict|review|lint|types|a11y|arch|dead|deps|contract')
+  console.error('Use node quality/run.mjs check|strict|review|lint|types|a11y|arch|dead|copies|deps|contract')
   process.exit(2)
 }
 for (const path of ['src', 'tsconfig.json', 'package.json', 'quality/node_modules']) {
@@ -97,7 +98,7 @@ if (existsSync('src/routes/__root.tsx') && existsSync('src/routeTree.gen.ts')) {
 }
 const failed = []
 for (const name of selection) {
-  const [script, ...args] = name === 'contract' ? [resolve(directory, 'contract.mjs')] : commandOf(...checks[name])
+  const [script, ...args] = own[name] ? [resolve(directory, own[name])] : commandOf(...checks[name])
   if (command === 'strict' && ['lint', 'a11y'].includes(name)) args.push('--max-warnings', '0')
   console.log('\n▶ ' + name)
   const result = spawnSync(process.execPath, [script, ...args], { stdio: 'inherit' })
