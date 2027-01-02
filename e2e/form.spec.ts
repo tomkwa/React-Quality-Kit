@@ -257,5 +257,7 @@ test('FORM-14 tabela, której brakuje tylko kilku pikseli, też daje się przewi
   await expect(frame).toHaveCount(0)
   await expect(table).toBeVisible()
   await page.setViewportSize({ width, height: all + header - 30 })
-  await expect(frame).toHaveAttribute('tabindex', '0')
+  await frame.focus()
+  await page.keyboard.press('PageDown')
+  await expect.poll(() => frame.evaluate((element) => element.scrollTop)).toBeGreaterThan(0)
 })

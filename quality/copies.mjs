@@ -62,14 +62,24 @@ const isText = (node) => ts.isLiteralExpression(node) || ts.isJsxText(node) || t
 // In { price } the name is a variable and also the name of a field, and other fields make another helper.
 const isFieldToo = (node) =>
   ts.isShorthandPropertyAssignment(node) || (ts.isBindingElement(node) && ts.isObjectBindingPattern(node.parent) && !node.propertyName && !node.dotDotDotToken && ts.isIdentifier(node.name))
-const isNaming = (node) => (ts.isParameter(node) || ts.isVariableDeclaration(node) || ts.isBindingElement(node) || ts.isFunctionDeclaration(node)) && node.name && ts.isIdentifier(node.name)
+
+// The names a piece of code declares for itself. They mean nothing outside it, and inside they hide the same names from around.
+function namesDeclaredIn(node) {
+  if (ts.isFunctionLike(node)) return [...(ts.isFunctionExpression(node) && node.name ? [node.name.text] : []), ...node.parameters.flatMap((one) => namesIn(one.name))]
+  if (ts.isCatchClause(node)) return node.variableDeclaration ? namesIn(node.variableDeclaration.name) : []
+  const inList = (list) => list.declarations.flatMap((one) => namesIn(one.name))
+  if (ts.isForStatement(node) || ts.isForOfStatement(node) || ts.isForInStatement(node)) return node.initializer && ts.isVariableDeclarationList(node.initializer) ? inList(node.initializer) : []
+  const statements = ts.isBlock(node) ? node.statements : ts.isCaseBlock(node) ? node.clauses.flatMap((clause) => [...clause.statements]) : []
+  return statements.flatMap((one) => (ts.isVariableStatement(one) ? inList(one.declarationList) : ts.isFunctionDeclaration(one) && one.name ? [one.name.text] : []))
+}
 
 // (a) => a + 1 and function (a) { return a + 1 } are one helper.
 const resultOf = (body) => (ts.isBlock(body) && body.statements.length === 1 && ts.isReturnStatement(body.statements[0]) && body.statements[0].expression) || body
 
 function shapeOf(helper, imports, depth = deepest) {
-  const own = new Map()
+  const scopes = []
   const words = []
+  let count = 0
   let isBound = false
   function outside(name) {
     const meaning = meaningOf(name, helper)
@@ -79,29 +89,28 @@ function shapeOf(helper, imports, depth = deepest) {
     if (!inner || inner.isBound) isBound = true
     return inner ? `(${inner.text})` : name
   }
-  // First all names, because a function may be used above the place where it is written.
-  function nameOwn(node) {
-    if (ts.isTypeNode(node) || ts.isTypeParameterDeclaration(node)) return
-    if (isNaming(node) && !own.has(node.name.text)) own.set(node.name.text, `$${own.size}`)
-    ts.forEachChild(node, nameOwn)
+  const ownName = (name) => scopes.findLast((scope) => scope.has(name))?.get(name)
+  function within(node, look) {
+    scopes.push(new Map(namesDeclaredIn(node).map((name) => [name, `$${count++}`])))
+    look()
+    scopes.pop()
   }
   function visit(node) {
     if (ts.isTypeNode(node) || ts.isTypeParameterDeclaration(node)) return
     if (isFieldToo(node)) words.push(`.${node.name.text}`)
-    if (ts.isIdentifier(node)) words.push(isNameOfPart(node) ? node.text : (own.get(node.text) ?? imports.get(node.text) ?? outside(node.text)))
+    if (ts.isIdentifier(node)) words.push(isNameOfPart(node) ? node.text : (ownName(node.text) ?? imports.get(node.text) ?? outside(node.text)))
     else if (isText(node)) words.push(ts.isNumericLiteral(node) ? String(Number(node.text)) : JSON.stringify(writtenIn(node)))
     else {
       words.push(`<${node.kind}`)
-      ts.forEachChild(node, visit)
+      within(node, () => ts.forEachChild(node, visit))
       words.push('>')
     }
   }
   const isFunction = ts.isFunctionLike(helper)
   if (isFunction && helper.modifiers?.some(({ kind }) => kind === ts.SyntaxKind.AsyncKeyword)) words.push('async')
   if (isFunction && helper.asteriskToken) words.push('generator')
-  const parts = isFunction ? [...helper.parameters, resultOf(helper.body)] : [helper]
-  parts.forEach(nameOwn)
-  parts.forEach(visit)
+  if (isFunction) within(helper, () => [...helper.parameters, resultOf(helper.body)].forEach(visit))
+  else visit(helper)
   return { text: words.join(' '), size: words.filter((word) => word !== '>').length, isBound }
 }
 

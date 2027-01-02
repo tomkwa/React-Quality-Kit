@@ -480,6 +480,7 @@ test('CANCEL-19 lista po anulowaniu: suma zgadza się z wierszami, zanim serwer 
   await holdReads(page, /\/api\/orders(?:\?|$)/)
   await cancel(page).click()
   await expect(cancelled(page, 'Klient zrezygnował')).toBeVisible()
+  await expect(page.getByRole('dialog')).toHaveCount(0)
   await page.keyboard.press('Escape')
   await expect(page.getByRole('row', { name: /^ZAM-0998/ })).toContainText('Anulowane')
   const { amountCents } = await readOrder(page.request, 'ZAM-0998')
