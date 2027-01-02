@@ -261,3 +261,16 @@ test('FORM-14 tabela, której brakuje tylko kilku pikseli, też daje się przewi
   await page.keyboard.press('PageDown')
   await expect.poll(() => frame.evaluate((element) => element.scrollTop)).toBeGreaterThan(0)
 })
+
+test('FORM-15 liczby zbyt wielkie na dokładny wynik: zamiast wyniku jest kreska, a wpisany tekst zostaje', async ({ page }) => {
+  await page.getByText('Sztuki', { exact: true }).click()
+  await quantity(page).fill('500000000000')
+  await price(page).fill('0,0001')
+  await expect(page.getByRole('status', { name: 'Koszt' })).toHaveText(/^50\s000\s000,00\szł$/)
+  await expect(page.getByRole('status', { name: 'Dwa razy tyle' })).toHaveText('—')
+  await price(page).fill('999999999')
+  await expect(page.getByRole('status', { name: 'Koszt' })).toHaveText('—')
+  await expect(quantity(page)).toHaveValue('500000000000')
+  await quantity(page).fill('5000000000000')
+  await expect(quantity(page)).toBeVisible()
+})

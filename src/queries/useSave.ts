@@ -75,6 +75,7 @@ export function useSave<Content, Saved>({ kind, record, action, send, findSaved,
       const sent = afterOwnSaves(content, own)
       const saved = step === 'check' ? await findSaved(content) : await send(sent, id)
       if (saved === null) throw new ApiError(404, notSaved)
+      client.setQueryDefaults(ownVersions, { gcTime: Infinity })
       if (step === 'save') client.setQueryData(ownVersions, withOwnSave(own, sent, saved))
       return saved
     },

@@ -1,4 +1,4 @@
-import { numberFormat, readDecimal, sumsBy, typedDecimal, type NumberProblem, type Reading } from './decimal.ts'
+import { isTooBig, numberFormat, readDecimal, sumsBy, typedDecimal, type NumberProblem, type Reading } from './decimal.ts'
 import type { Language } from './language.ts'
 
 type Places = 0 | 1 | 2 | 3
@@ -19,7 +19,7 @@ export function readQuantity(text: string, unit: Unit): Reading<Quantity, Number
   const read = readDecimal(text, places, 'usual')
   if (read.problem !== null) return read
   const thousandths = read.value * 10 ** (quantityPlaces - places)
-  return Number.isSafeInteger(thousandths) ? { value: { thousandths, unit }, problem: null } : { value: null, problem: 'tooBig' }
+  return isTooBig(BigInt(thousandths)) ? { value: null, problem: 'tooBig' } : { value: { thousandths, unit }, problem: null }
 }
 
 export const quantityIn = (language: Language) => ({
@@ -29,5 +29,5 @@ export const quantityIn = (language: Language) => ({
   unitSymbol: (unit: Unit) => units[unit].symbol[language],
 })
 
-export const sumQuantities = (quantities: readonly Quantity[]): Quantity[] =>
-  sumsBy(quantities.map(({ unit, thousandths }) => [unit, thousandths] as const)).map(([unit, thousandths]) => ({ thousandths, unit }))
+export const sumQuantities = (quantities: readonly Quantity[]): Quantity[] | null =>
+  sumsBy(quantities.map(({ unit, thousandths }) => [unit, thousandths] as const))?.map(([unit, thousandths]) => ({ thousandths, unit })) ?? null

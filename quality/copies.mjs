@@ -42,7 +42,7 @@ function meaningIn(statement, name) {
 // What a name used in a helper stands for: its code, or only that it belongs to the function around.
 function meaningOf(name, helper) {
   for (let scope = helper.parent; scope; scope = scope.parent) {
-    if (ts.isFunctionLike(scope) && scope.parameters.some((one) => namesIn(one.name).includes(name))) return isAround
+    if (!ts.isBlock(scope) && namesDeclaredIn(scope).includes(name)) return isAround
     for (const statement of ts.isBlock(scope) || ts.isSourceFile(scope) ? scope.statements : []) {
       const meaning = meaningIn(statement, name)
       if (meaning) return meaning
@@ -54,6 +54,9 @@ function meaningOf(name, helper) {
 const isNameOfPart = (node) => {
   const { parent } = node
   if (ts.isPropertyAccessExpression(parent) || ts.isPropertyAssignment(parent)) return parent.name === node
+  // <li> is an element of the browser, <Row> is a name.
+  const isElement = (ts.isJsxOpeningElement(parent) || ts.isJsxClosingElement(parent) || ts.isJsxSelfClosingElement(parent)) && /^[a-z]/.test(node.text)
+  if (isElement || ts.isMethodDeclaration(parent) || ts.isAccessor(parent)) return true
   return ts.isJsxAttribute(parent) || (ts.isBindingElement(parent) && parent.propertyName === node)
 }
 // A new line with the spaces around it is only layout of the code. Any other space is shown.

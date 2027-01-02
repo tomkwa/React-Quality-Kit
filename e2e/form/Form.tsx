@@ -64,6 +64,8 @@ function Line() {
   const quantity = readQuantity(quantityText, unit)
   const price = readPrice(priceText, 'PLN')
   const cost = quantity.value && price.value && costOf(price.value, quantity.value)
+  const quantities = quantity.value && sumQuantities([quantity.value, quantity.value])
+  const costs = cost && sumMoney([cost, cost])
   return (
     <>
       <Field label={t.unit} className="sm:col-span-2">
@@ -84,7 +86,7 @@ function Line() {
       </Field>
       <output aria-label={t.cost}>{cost ? money(cost) : '—'}</output>
       <output aria-label={t.twice}>
-        {cost && quantity.value ? [...sumQuantities([quantity.value, quantity.value]).map(shown), ...sumMoney([cost, cost]).map(money)].join(', ') : '—'}
+        {quantities && costs ? [...quantities.map(shown), ...costs.map(money)].join(', ') : '—'}
       </output>
     </>
   )
@@ -103,7 +105,7 @@ function Parcels({ isLocked }: { isLocked: boolean }) {
       keyOf={(parcel) => parcel.name}
       columns={[
         { kind: 'name', header: t.parcel, width: 'rest', cell: (parcel) => parcel.name, total: t.allParcels },
-        { kind: 'number', header: t.weight, width: 7, cell: (parcel) => quantity(parcel.quantity), total: sumQuantities(parcels.map((parcel) => parcel.quantity)).map(quantity) },
+        { kind: 'number', header: t.weight, width: 7, cell: (parcel) => quantity(parcel.quantity), total: sumQuantities(parcels.map((parcel) => parcel.quantity))?.map(quantity) },
         {
           kind: 'text', header: t.change, width: 7,
           cell: (parcel) => <Button type="button" variant="outline" disabled={isLocked} aria-pressed={chosen === parcel.name} onClick={() => setChosen(parcel.name)}>{t.change}</Button>,

@@ -69,7 +69,10 @@ test('a cost or a sum too big to be exact is never shown a little wrong', () => 
   assert.equal(cost(1_000_000, 9_999_999_999_999_000), 999_999_999_999_900)
   assert.equal(costOf({ millionths: 999_999_999_999_999, currency: 'PLN' }, { thousandths: 999_999_999_999_999, unit: 'kilogram' }), null)
   assert.equal(costOf({ millionths: -999_999_999_999_999, currency: 'PLN' }, { thousandths: 999_999_999_999_999, unit: 'kilogram' }), null)
-  assert.throws(() => sumMoney([zloty(Number.MAX_SAFE_INTEGER), zloty(2)]), RangeError)
+  const most = zloty(999_999_999_999_999)
+  assert.equal(sumMoney([most, zloty(1)]), null)
+  assert.deepEqual(sumMoney([most, most, zloty(-999_999_999_999_999)]), [most])
+  assert.match(moneyIn('pl').money(most), /^9\s999\s999\s999\s999,99\szł$/)
 })
 
 test('a sum of 200 lines is exact, minus included, and never mixes currencies', () => {

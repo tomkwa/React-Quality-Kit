@@ -36,5 +36,5 @@ export function costOf({ millionths, currency }: Price, { thousandths }: Quantit
   return minor === null ? null : { minor, currency }
 }
 
-export const sumMoney = (amounts: readonly Money[]): Money[] =>
-  sumsBy(amounts.map(({ currency, minor }) => [currency, minor] as const)).map(([currency, minor]) => ({ minor, currency }))
+export const sumMoney = (amounts: readonly Money[]): Money[] | null =>
+  sumsBy(amounts.map(({ currency, minor }) => [currency, minor] as const))?.map(([currency, minor]) => ({ minor, currency })) ?? null

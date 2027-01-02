@@ -503,6 +503,21 @@ test('CANCEL-20 ktoś usunął zamówienie: po powrocie lista pyta serwer od now
   await expect.poll(() => lists.length).toBeGreaterThan(before)
 })
 
+test('CANCEL-21 ktoś usunął zamówienie przed moim zapisem: po powrocie lista też pyta serwer od nowa', async ({ page }) => {
+  const lists = countReads(page, /\/api\/orders(?:\?|$)/)
+  await page.goto('/orders')
+  await page.getByRole('link', { name: 'ZAM-0998' }).click()
+  await onSave(page, refuse(404, 'NOT_FOUND'))
+  await note(page).fill('Ważne')
+  await breakReads(page, 'ZAM-0998', 404)
+  await page.getByRole('button', { name: 'Zapisz notatkę' }).click()
+  await expect(page.getByText('Nie ma takiego zamówienia')).toBeVisible()
+  const before = lists.length
+  await page.getByRole('link', { name: 'Zobacz wszystkie zamówienia' }).click()
+  await page.getByRole('button', { name: 'Wyjdź' }).click()
+  await expect.poll(() => lists.length).toBeGreaterThan(before)
+})
+
 test('CANCEL-17 kursor, który sam wyszedł z anulowania, nie wraca tam, gdy ktoś inny anuluje zamówienie', async ({ page }) => {
   await openDialog(page)
   await reason(page).fill('Mój powód')

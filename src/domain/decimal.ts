@@ -7,6 +7,9 @@ export type NumberProblem = 'empty' | 'notANumber' | 'twoMeanings' | 'thousandsO
 const written = /^([-−]?)(\d+|\d{1,3}(?:\s\d{3})+)(?:[.,](\d+))?$/u
 const thousandsOrFraction = /^[-−]?[1-9]\d{0,2}[.,]\d{3}$/u
 const mostDigits = 15
+const leastTooBig = 10n ** BigInt(mostDigits)
+
+export const isTooBig = (steps: bigint) => steps >= leastTooBig || steps <= -leastTooBig
 
 type ThirdPlace = 'rare' | 'usual'
 
@@ -56,17 +59,12 @@ export function multiplyAndRoundHalfAwayFromZero(one: number, other: number, dro
   const step = 10n ** BigInt(droppedPlaces)
   const size = product < 0n ? -product : product
   const rounded = (size * 2n + step) / (step * 2n)
-  if (rounded >= 10n ** BigInt(mostDigits)) return null
-  return Number(product < 0n ? -rounded : rounded)
+  return isTooBig(rounded) ? null : Number(product < 0n ? -rounded : rounded)
 }
 
 export function sumsBy<Key>(rows: readonly (readonly [Key, number])[]) {
-  const sums = new Map<Key, number>()
-  for (const [key, steps] of rows) sums.set(key, exact((sums.get(key) ?? 0) + steps))
-  return [...sums]
-}
-
-function exact(sum: number) {
-  if (Number.isSafeInteger(sum)) return sum
-  throw new RangeError(`Too big to add exactly: ${sum}`)
+  const sums = new Map<Key, bigint>()
+  for (const [key, steps] of rows) sums.set(key, (sums.get(key) ?? 0n) + BigInt(steps))
+  if ([...sums.values()].some(isTooBig)) return null
+  return [...sums].map(([key, sum]) => [key, Number(sum)] as const)
 }

@@ -124,9 +124,9 @@ async function show(client: QueryClient, saved: Order) {
 async function checkAfterRefusal(client: QueryClient, orderId: string, { status }: ApiError) {
   const { queryKey } = orderQuery(orderId)
   const isRemoved = status === 410
+  client.invalidateQueries(lists).catch(reportError)
   if (isRemoved) {
     client.setQueryData(queryKey, null)
-    client.invalidateQueries(lists).catch(reportError)
     return
   }
   client.invalidateQueries(historyQuery(orderId)).catch(reportError)

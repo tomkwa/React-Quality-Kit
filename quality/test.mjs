@@ -720,12 +720,15 @@ try {
     ['same library under two names', 1, "import * as kit from 'one'; export const show=(a:number)=>kit.write(kit.read(a+1),'x')", "import * as all from 'one'; export const show=(a:number)=>all.write(all.read(a+1),'x')"],
     ['valid helpers from two libraries whose name is used again inside', 0, "import * as kit from 'one'; export const show=(a:number)=>[kit.read(a+1),[a].map((kit)=>kit+1),kit.write(a)]", "import * as kit from 'two'; export const show=(a:number)=>[kit.read(a+1),[a].map((kit)=>kit+1),kit.write(a)]"],
     ['same helper with its own names in a loop, a block and a catch', 1, "export const all=(a:number[])=>{let sum=0; for(const one of a){const two=one*2; sum+=two} try{return sum}catch(wrong){throw wrong}}", "export function every(b:number[]){let all=0; for(const each of b){const more=each*2; all+=more} try{return all}catch(fault){throw fault}}"],
+    ['valid helpers that draw other elements', 0, "export const show=(li:number)=><li title='a'>{[li,li+1].map((one)=>one+1)}</li>", "export const show=(td:number)=><td title='a'>{[td,td+1].map((one)=>one+1)}</td>"],
+    ['valid helpers with other methods', 0, "export const show=(add:number)=>({add(x:number){return [x+add,x-add].map((one)=>one+1)}})", "export const show=(sub:number)=>({sub(x:number){return [x+sub,x-sub].map((one)=>one+1)}})"],
+    ['valid helpers that belong to their loop', 0, "export const run=(all:number[])=>{for(const one of all){const tell=(a:number)=>[a+one,a-one].map((b)=>b+1); tell(1)}}", "export const walk=(all:number[])=>{console.log(1); for(const one of all){const say=(a:number)=>[a+one,a-one].map((b)=>b+1); say(2)}}"],
     ['valid helper that waits beside one that does not', 0, "export const show=(a:number[])=>a.map((b)=>b+1).filter((b)=>b>2)", "export const show=async (a:number[])=>a.map((b)=>b+1).filter((b)=>b>2)"],
     ['valid helpers that join differently', 0, "export const show=(a:number[])=>a.map((b)=>b+1).filter((b)=>b>2).join('')", "export const show=(a:number[])=>a.map((b)=>b+1).filter((b)=>b>2).join(' ')"],
   ]
   twins.forEach(([label, count, one, other], index) => {
-    write(`twins${index}/one.ts`, one)
-    write(`twins${index}/other.ts`, other)
+    write(`twins${index}/one.tsx`, one)
+    write(`twins${index}/other.tsx`, other)
     const found = copiesIn(`twins${index}`)
     verify(label, found.length === count, found)
   })
