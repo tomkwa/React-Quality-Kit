@@ -36,6 +36,8 @@ export interface paths {
                         "application/json": {
                             orders: components["schemas"]["OrderRow"][];
                             next: string | null;
+                            /** @description Of every order that matches, also on pages not read yet. Cancelled orders do not count. */
+                            sumCents: number;
                         };
                     };
                 };
@@ -208,6 +210,94 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/orders/{orderId}/cancellation": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: {
+            parameters: {
+                query?: never;
+                header: {
+                    /** @description The number of this save. A repeat sends the same one. */
+                    "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+                    /** @description The version the person saw, in quotes. */
+                    "If-Match": components["parameters"]["IfMatch"];
+                };
+                path: {
+                    orderId: components["parameters"]["OrderId"];
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        reason: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description The whole order */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Order"];
+                    };
+                };
+            };
+        };
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/orders/{orderId}/history": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description The newest change first. */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    orderId: components["parameters"]["OrderId"];
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description What people changed */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            changes: components["schemas"]["Change"][];
+                        };
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -218,6 +308,8 @@ export interface components {
             note: string;
             /** @enum {string} */
             invoice: "issued" | "waiting" | "stuck";
+            /** @description Why the order was cancelled. Null when it is not. */
+            cancelled: string | null;
             version: string;
         };
         OrderRow: {
@@ -226,11 +318,22 @@ export interface components {
             note: string;
             /** @enum {string} */
             invoice: "issued" | "waiting" | "stuck";
+            /** @description Why the order was cancelled. Null when it is not. */
+            cancelled: string | null;
         };
         /** @description What a person may order for, in the smallest coin. */
         Price: number;
         /** @description In percent. */
         Discount: number;
+        Change: {
+            changeId: string;
+            /** @description The moment in UTC, such as 2026-12-31T12:00:00.000Z. */
+            at: string;
+            /** @enum {string} */
+            kind: "noted" | "cancelled";
+            /** @description The note as it was saved, or the reason. */
+            text: string;
+        };
     };
     responses: never;
     parameters: {

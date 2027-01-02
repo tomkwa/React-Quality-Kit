@@ -21,6 +21,7 @@ const router = createRouter({
   defaultPreload: 'intent',
   defaultPreloadStaleTime: 0,
   defaultPendingMs: 200,
+  defaultPendingMinMs: 0,
   defaultPendingComponent: ScreenWait,
   defaultErrorComponent: ScreenProblem,
   scrollRestoration: true,

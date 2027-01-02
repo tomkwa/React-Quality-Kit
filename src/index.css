@@ -25,8 +25,15 @@
     --color-input: var(--input);
     --color-border: var(--border);
     --color-destructive: var(--destructive);
+    --color-destructive-soft: var(--destructive-soft);
     --color-good: var(--good);
+    --color-good-soft: var(--good-soft);
     --color-warn: var(--warn);
+    --color-warn-soft: var(--warn-soft);
+    --color-info: var(--info);
+    --color-info-soft: var(--info-soft);
+    --color-neutral: var(--neutral);
+    --color-neutral-soft: var(--neutral-soft);
     --color-accent-foreground: var(--accent-foreground);
     --color-accent: var(--accent);
     --color-muted-foreground: var(--muted-foreground);
@@ -63,12 +70,19 @@
     --secondary: oklch(0.97 0 0);
     --secondary-foreground: oklch(0.205 0 0);
     --muted: oklch(0.97 0 0);
-    --muted-foreground: oklch(0.556 0 0);
+    --muted-foreground: oklch(0.51 0 0);
     --accent: oklch(0.97 0 0);
     --accent-foreground: oklch(0.205 0 0);
-    --destructive: oklch(0.577 0.245 27.325);
+    --destructive: oklch(0.505 0.213 27.518);
+    --destructive-soft: oklch(0.936 0.032 17.717);
     --good: oklch(0.448 0.119 151.328);
+    --good-soft: oklch(0.962 0.044 156.743);
     --warn: oklch(0.414 0.112 45.904);
+    --warn-soft: oklch(0.962 0.059 95.617);
+    --info: oklch(0.424 0.199 265.638);
+    --info-soft: oklch(0.932 0.032 255.585);
+    --neutral: oklch(0.371 0 0);
+    --neutral-soft: oklch(0.922 0 0);
     --border: oklch(0.922 0 0);
     --input: oklch(0.922 0 0);
     --ring: oklch(0.708 0 0);
@@ -104,8 +118,15 @@
     --accent: oklch(0.269 0 0);
     --accent-foreground: oklch(0.985 0 0);
     --destructive: oklch(0.704 0.191 22.216);
+    --destructive-soft: oklch(0.258 0.092 26.042);
     --good: oklch(0.792 0.209 151.711);
+    --good-soft: oklch(0.266 0.065 152.934);
     --warn: oklch(0.828 0.189 84.429);
+    --warn-soft: oklch(0.279 0.077 45.635);
+    --info: oklch(0.809 0.105 251.813);
+    --info-soft: oklch(0.282 0.091 267.935);
+    --neutral: oklch(0.87 0 0);
+    --neutral-soft: oklch(0.371 0 0);
     --border: oklch(1 0 0 / 10%);
     --input: oklch(1 0 0 / 15%);
     --ring: oklch(0.556 0 0);
@@ -136,16 +157,22 @@
     }
 }
 @layer base {
+  html {
+    scroll-padding-top: var(--header);
+  }
   @media (pointer: coarse) {
-    :where(button, input, select, textarea, [role='button'], [role='combobox'], [role='tab'], [role='menuitem'], [role='option']) {
+    :where(button:not([role='checkbox'], [role='switch'], [role='radio']), input, select, textarea, [role='button'], [role='combobox'], [role='tab'], [role='menuitem'], [role='option']) {
       min-height: 2.75rem !important;
       font-size: 1rem !important;
     }
-    :where(button, [role='button']) {
+    :where(button:not([role='checkbox'], [role='switch'], [role='radio']), [role='button']) {
       min-width: 2.75rem !important;
     }
     :where(select:not([multiple], [size])) {
       height: 2.75rem !important;
+    }
+    :where(label:has([role='checkbox'], [role='switch'], [role='radio'])) {
+      min-height: 2.75rem;
     }
     :where(textarea) {
       min-height: 5rem !important;

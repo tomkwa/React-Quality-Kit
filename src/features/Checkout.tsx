@@ -1,4 +1,4 @@
-import { useId, useState, type FormEvent } from 'react'
+import { useState, type FormEvent } from 'react'
 import { Link, useNavigate } from '@tanstack/react-router'
 import { InvoiceText } from '@/components/InvoiceText'
 import { LeaveGuard } from '@/components/LeaveGuard'
@@ -6,12 +6,14 @@ import { LoadProblem } from '@/components/LoadProblem'
 import { Notice } from '@/components/Notice'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
-import { Input } from '@/components/ui/input'
-import { Label } from '@/components/ui/label'
+import { Field } from '@/components/ui/field'
+import { NumberInput } from '@/components/ui/number-input'
 import { Select } from '@/components/ui/select'
+import { useProblem } from '@/components/useProblem'
 import { useReason } from '@/components/useReason'
 import { discounts } from '@/domain/discount'
-import { maximum, moneyIn, parseCents, problemOfPrice } from '@/domain/money'
+import { moneyIn } from '@/domain/money'
+import { maximumCents, orderCurrency, orderMoney, readOrderPrice } from '@/domain/orderPrice'
 import { useLanguage, useTexts } from '@/integrations/language'
 import { useNewOrder, useOrder, useQuote, type Order } from '@/queries/orders'
 import { texts } from './Checkout.texts'
@@ -89,9 +91,9 @@ function Result({ outcome, order }: { outcome: keyof typeof tones; order: Order 
 
 function useOrderForm(save: Save, canEdit: boolean) {
   const { typedMoney } = moneyIn(useLanguage())
-  const [price, setPrice] = useState(() => (save.unsaved ? typedMoney(save.unsaved.amountCents) : ''))
+  const [price, setPrice] = useState(() => (save.unsaved ? typedMoney(orderMoney(save.unsaved.amountCents)) : ''))
   const [discount, setDiscount] = useState(() => String(save.unsaved?.discountPct ?? 0))
-  const amountCents = parseCents(price)
+  const { value: amountCents, problem } = readOrderPrice(price)
   const discountPct = Number(discount)
   const quote = useQuote({ amountCents, discountPct }, canEdit)
   const isReady = canEdit && amountCents !== null && quote.isSuccess && !quote.isFetching
@@ -101,7 +103,7 @@ function useOrderForm(save: Save, canEdit: boolean) {
     quote,
     isLocked: !canEdit,
     isTouched: price !== '' || discountPct !== 0,
-    problem: problemOfPrice(price),
+    problem,
     canSubmit: isReady || save.isUnknown,
     change: (set: (value: string) => void) => (event: { target: { value: string } }) => {
       save.forget()
@@ -119,7 +121,9 @@ function useOrderForm(save: Save, canEdit: boolean) {
 
 function OrderForm({ save, form }: { save: Save; form: ReturnType<typeof useOrderForm> }) {
   const t = useTexts(texts)
-  const id = useId()
+  const { money, typedMoney, currencySymbol } = moneyIn(useLanguage())
+  const notAnAmount = t.notAnAmount(typedMoney(orderMoney(4_550)))
+  const problemText = useProblem({ notANumber: notAnAmount, twoMeanings: notAnAmount, thousandsOrTooPrecise: notAnAmount, tooPrecise: notAnAmount, tooLittle: notAnAmount, tooBig: t.tooMuch(money(orderMoney(maximumCents))) })
   return (
     <Card>
       <CardHeader>
@@ -130,35 +134,18 @@ function OrderForm({ save, form }: { save: Save; form: ReturnType<typeof useOrde
       <CardContent>
         <form onSubmit={form.submit} className="grid gap-6">
           <fieldset disabled={form.isLocked} className="grid gap-6 sm:grid-cols-2">
-            <div className="grid content-start gap-2">
-              <Label htmlFor={`${id}price`}>{t.price}</Label>
-              <Input
-                id={`${id}price`}
-                value={form.price}
-                inputMode="decimal"
-                autoComplete="off"
-                aria-invalid={form.problem !== null}
-                aria-describedby={`${id}help`}
-                onChange={form.change(form.setPrice)}
-              />
-              <p id={`${id}help`} className={`text-sm ${form.problem ? 'text-destructive' : 'text-muted-foreground'}`}>
-                {form.problem ? <PriceProblem problem={form.problem} /> : t.priceHint}
-              </p>
-            </div>
-            <div className="grid content-start gap-2">
-              <Label htmlFor={`${id}discount`}>{t.discount}</Label>
-              <Select
-                id={`${id}discount`}
-                value={form.discount}
-                onChange={form.change(form.setDiscount)}
-              >
+            <Field label={t.price} unit={currencySymbol(orderCurrency)} hint={t.priceHint} error={problemText(form.problem)}>
+              <NumberInput value={form.price} onChange={form.change(form.setPrice)} />
+            </Field>
+            <Field label={t.discount}>
+              <Select value={form.discount} onChange={form.change(form.setDiscount)}>
                 {discounts.map((percent) => (
                   <option key={percent} value={percent}>
                     {percent}%
                   </option>
                 ))}
               </Select>
-            </div>
+            </Field>
           </fieldset>
           <Due quote={form.quote} />
           <div className="min-h-12">
@@ -180,12 +167,6 @@ function OrderForm({ save, form }: { save: Save; form: ReturnType<typeof useOrde
   )
 }
 
-function PriceProblem({ problem }: { problem: NonNullable<ReturnType<typeof problemOfPrice>> }) {
-  const t = useTexts(texts)
-  const { money, typedMoney } = moneyIn(useLanguage())
-  return problem === 'tooMuch' ? t.tooMuch(money(maximum)) : t.notAnAmount(typedMoney(4_550))
-}
-
 function Due({ quote }: { quote: ReturnType<typeof useQuote> }) {
   const t = useTexts(texts)
   const { money } = moneyIn(useLanguage())
@@ -194,7 +175,7 @@ function Due({ quote }: { quote: ReturnType<typeof useQuote> }) {
       <p className="flex items-baseline justify-between text-lg">
         {t.due}
         <output className="text-2xl font-semibold tabular-nums" aria-label={t.due}>
-          {quote.data === undefined ? '—' : money(quote.data)}
+          {quote.data === undefined ? '—' : money(orderMoney(quote.data))}
         </output>
       </p>
       {quote.isError && <LoadProblem text={t.notCounted} query={quote} />}

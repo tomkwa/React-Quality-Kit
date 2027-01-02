@@ -50,6 +50,7 @@ const items = [
   'quality/test.mjs',
   'quality/graph.mjs',
   'quality/contract.mjs',
+  'quality/copies.mjs',
   'docs/architektura.md',
   'docs/graphify.md',
   'docs/narzedzia.md',
