@@ -272,5 +272,6 @@ test('FORM-15 liczby zbyt wielkie na dokładny wynik: zamiast wyniku jest kreska
   await expect(page.getByRole('status', { name: 'Koszt' })).toHaveText('—')
   await expect(quantity(page)).toHaveValue('500000000000')
   await quantity(page).fill('5000000000000')
-  await expect(quantity(page)).toBeVisible()
+  await expect(quantity(page)).toHaveValue('5000000000000')
+  await expect(price(page)).toHaveValue('999999999')
 })
